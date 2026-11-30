@@ -1155,16 +1155,17 @@ async fn esc_back_to_feed_closes_the_owned_article_pane() {
     let mut p = ready();
     p.browser = Some(browser::Target {
         socket: "/nonexistent/hn-test.sock".into(),
-        tab: 7,
+        identity: (42, 1000),
+        tab: browser::Tab::Owned(7),
         story: 1,
-        close_shortcut: false,
+        terminal: browser::Terminal::Ghostty {
+            close_shortcut: false,
+        },
     });
     assert!(p.key(KeyCode::Esc));
     assert!(p.active.is_none());
-    assert!(
-        p.browser.is_none(),
-        "Esc must drop the owned browser target"
-    );
+    assert!(p.browser_busy);
+    assert!(!p.has_browser());
     assert_eq!(p.browser_notice, "Closing article pane…");
 }
 
@@ -1173,9 +1174,12 @@ fn esc_in_source_view_keeps_the_pane_open() {
     let mut p = ready();
     p.browser = Some(browser::Target {
         socket: "/nonexistent/hn-test.sock".into(),
-        tab: 7,
+        identity: (42, 1000),
+        tab: browser::Tab::Owned(7),
         story: 1,
-        close_shortcut: false,
+        terminal: browser::Terminal::Ghostty {
+            close_shortcut: false,
+        },
     });
     {
         let reading = p.readings.get_mut(&1).unwrap();
@@ -1187,9 +1191,12 @@ fn esc_in_source_view_keeps_the_pane_open() {
         "Esc from the source view stays in the reader"
     );
     assert!(
-        p.browser.is_some(),
+        p.browser
+            .as_ref()
+            .is_some_and(|target| target.tab == browser::Tab::Owned(7)),
         "the pane is only closed when leaving for the feed"
     );
+    assert!(!p.browser_busy, "no close starts from the source view");
 }
 
 #[test]

@@ -188,7 +188,11 @@ impl Reader {
             .map(|r| r.story.clone())
     }
     pub fn has_browser(&self) -> bool {
-        self.browser.is_some() || self.browser_busy
+        match self.browser.as_ref().map(|target| target.tab) {
+            Some(browser::Tab::Owned(_)) => true,
+            Some(browser::Tab::Closing(_)) => false,
+            _ => self.browser_busy,
+        }
     }
     /// Back to the feed: close the companion article tab/pane this CLI created.
     /// In snapshot previews the article pane lives in the web page, so the close
@@ -203,13 +207,32 @@ impl Reader {
             return;
         }
         self.desired_browser = None;
-        if let Some(target) = self.browser.take() {
-            tokio::spawn(async move {
-                let _ = browser::close(&target).await;
-            });
-            self.browser_notice = "Closing article pane…".into();
-            self.notice_started = Some(Instant::now());
+        if self.browser_busy {
+            return;
         }
+        let Some(target) = &mut self.browser else {
+            return;
+        };
+        let browser::Tab::Owned(id) = target.tab else {
+            return;
+        };
+        target.tab = browser::Tab::Closing(id);
+        let target = target.clone();
+        let tx = self.tx.clone();
+        self.browser_busy = true;
+        self.browser_notice = "Closing article pane…".into();
+        self.notice_started = Some(Instant::now());
+        tokio::spawn(async move {
+            let result = browser::close(target).await.map(|target| {
+                let notice = if target.is_some() {
+                    "Article tab closed"
+                } else {
+                    "Article pane closed"
+                };
+                (target, notice.into())
+            });
+            let _ = tx.send(result.map_err(|e| e.to_string()));
+        });
     }
     pub fn read_original(&mut self, story: HNCLIItem, focus: bool) {
         if self.snapshot.is_some() {
@@ -252,6 +275,11 @@ impl Reader {
                     }
                 }
                 Err(e) => {
+                    if let Some(target) = &mut self.browser {
+                        if let browser::Tab::Closing(id) = target.tab {
+                            target.tab = browser::Tab::Owned(id);
+                        }
+                    }
                     self.notice_started = None;
                     self.browser_notice = e;
                 }

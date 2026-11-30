@@ -7,7 +7,7 @@
 | | Mac app | Terminal app |
 |---|---|---|
 | **Get it** | [Download HN for macOS](https://github.com/Shaance/hn/releases/download/desktop-v1.3.0/HN-desktop-v1.3.0-macos-arm64.zip): Apple Silicon, macOS 13+, signed and notarized | `brew install shaance/tap/hn`, `cargo install hn-reader --locked`, or [download hn 0.3.0](https://github.com/Shaance/hn/releases/tag/tui-v0.3.0) for macOS or Linux |
-| **The article** | The story's live page, beside the discussion | Opens in a Ghostty pane beside the discussion, or your browser |
+| **The article** | The story's live page, beside the discussion | Opens in a Ghostty or Rex pane, or your browser |
 | **More** | [desktop/README.md](desktop/README.md) | [Terminal app](#terminal-app), below |
 
 ## The Mac app
@@ -32,7 +32,7 @@
 
 Read stories and comment threads in your terminal. Save stories for later, keep your place in a discussion, and optionally generate article and discussion summaries through OpenRouter or Anthropic.
 
-On macOS with Ghostty, you can open the original article in a companion browser pane beside the discussion. Other setups open it in your default browser.
+On macOS with Ghostty or Rex, you can open the original article in a companion browser pane beside the discussion. Other setups open it in your default browser.
 
 ![Opening a story with its summary, focusing a citation, browsing the cited comment's replies, then expanding, folding and instantly reopening a thread](docs/screenshots/demo.gif)
 
@@ -66,7 +66,7 @@ Or run without installing:
 cargo run --release
 ```
 
-Browsing and saving stories work without an API key. Summaries and the Ghostty article pane each have optional setup below.
+Browsing and saving stories work without an API key. Summaries and the companion article pane each have optional setup below.
 
 Cargo installs `hn` into `$CARGO_HOME/bin`, normally `~/.cargo/bin`. Keep that directory on your shell's PATH. Update with `brew upgrade hn`, a newer download, or the same install command after updating the checkout. Installation leaves saved stories, summary settings, and API keys in place; you can run `hn` from any directory.
 
@@ -135,15 +135,19 @@ Choose **Refresh sources & summary** in `M` to fetch newer article and discussio
 
 On startup, hn deletes saved summary halves older than 30 days. Reading positions and in-progress requests start fresh after a restart.
 
-## Optional Ghostty article pane
+## Optional companion article pane
 
-The companion pane supports macOS with Ghostty and terminal-browser v0.13.4. The hn terminal must be at least 110 columns wide when opening a new pane. Follow the [Ghostty setup instructions](scripts/ghostty/README.md) to install the browser and its pane-specific Cmd+W binding. The installer copies the browser into your user data directory and adds a launcher under `~/.local/bin`; running `hn` then needs no development launcher or checkout-local browser.
+The companion pane supports macOS with Ghostty or Rex and terminal-browser v0.16.4. The hn terminal must be at least 110 columns wide when opening a new pane. The installer copies the browser into your user data directory and adds a launcher under `~/.local/bin`. The pane-specific Cmd+W binding applies only to Ghostty. [Companion setup instructions](scripts/ghostty/README.md)
 
-Press `o` to open the article beside the discussion. For the same story, `o` focuses the existing browser tab and preserves its scroll position and any page you followed within that tab. Opening a different story replaces hn's article tab in the existing companion. Unrelated browser tabs and terminal panes are left alone.
+To upgrade from v0.13.4, rerun the installer with the v0.16.4 download. It replaces the hn-generated launcher. You can then remove the old v0.13.4 directory manually.
 
-With the documented setup, Cmd+W in the companion closes that pane without the terminal confirmation or a “Process exited” screen. Press `o` to reopen it. The setup requires a one-time Ghostty configuration edit; running hn does not change global configuration or other panes' close behavior.
+Every successful install turns off terminal-browser usage telemetry. To turn it back on, run `terminal-browser config set telemetry.usage on`.
 
-Other terminals, narrower initial windows, or a missing terminal-browser executable use the default browser. If you expected a split pane, run `command -v terminal-browser` and `terminal-browser --version` in the same Ghostty shell as `hn`. The version should be v0.13.4. If the companion fails to launch, `O` opens the story externally.
+Press `o` to open the article beside the discussion. For the same story, `o` focuses the existing browser tab and preserves its scroll position and any page you followed within that tab. Opening a different story replaces hn's article tab. If your own tabs keep the companion open after Esc, the next `o` opens a new article tab there.
+
+In Ghostty, the one-time Cmd+W binding closes the companion without a terminal confirmation or a “Process exited” screen. Press `o` to reopen it.
+
+Other terminals, narrower initial windows, or a missing terminal-browser executable use the default browser. If you expected a split pane, run `command -v terminal-browser` and `terminal-browser --version` in the same shell as `hn`. The version should be v0.16.4. If the companion fails to launch, `O` opens the story externally.
 
 ## Keyboard reference
 
@@ -207,7 +211,7 @@ While viewing a cited source, `j/k`, Page Up/Down, and `g/G` scroll its text. In
 | Saved story details | `~/.local/share/hn/saved.json` | Until unsaved or deleted |
 | Summary settings and any key entered in the form | `~/.config/hn/summary.json` | Across restarts |
 | Summary response diagnostics (both providers) | `~/.local/state/hn/summary-responses/` | Until manually deleted |
-| Optional article browser | `~/.local/share/hn/terminal-browser-v0.13.4/` | Across hn reinstalls |
+| Optional article browser | `~/.local/share/hn/terminal-browser-v0.16.4/` | Across hn reinstalls |
 | Saved summaries and citation sources | `~/.local/state/hn/summaries/<id>.{article,discussion}.json` | 30 days, pruned on startup |
 | Captured inputs for regeneration, replies, and reading positions | Memory only | Current run |
 
@@ -245,7 +249,7 @@ uv run --with pyte python scripts/verify-installed.py
 
 This finds `hn` on PATH, launches it outside the checkout, changes settings through the keyboard, and restarts it to check they persist. It uses a temporary home, a fake key, and blocked network requests. Your settings are untouched. Pass `--binary /path/to/hn` to check a specific installation. Both commands save terminal captures and need no computer-use access; uv may download pyte on its first run.
 
-The [browser installer check](scripts/ghostty/README.md#verify-without-opening-ghostty) verifies the copied distribution independently of its source. Rust socket tests check tab reuse and ownership. Native Ghostty focus, rendering, and Cmd+W closure still need the short check in that guide when the browser integration changes.
+The installer check verifies the copied distribution independently of its source. Rust socket tests check tab reuse and ownership. Use the guide's native checks for split creation, focus, rendering, pane exit, and Ghostty's Cmd+W binding. [Companion verification guide](scripts/ghostty/README.md#verify-without-opening-a-pane)
 
 ### Live provider check
 
