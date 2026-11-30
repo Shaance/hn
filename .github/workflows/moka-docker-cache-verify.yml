@@ -1,0 +1,56 @@
+name: Docker cache verification (no release)
+on:
+  push:
+    branches: [moka/verify-docker-cache-20261130]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build real image and check cache behavior
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dir="$RUNNER_TEMP/docker-cache-check"
+          mkdir -p "$dir"
+          b() {
+            local n="$1"; shift
+            SECONDS=0
+            docker buildx build --platform linux/amd64 --progress=plain "$@" . 2>&1 | tee "$dir/$n.log"
+            echo "$n: ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
+          }
+          proof() {
+            python3 - "$dir/$1.log" "$2" "$3" <<'PY'
+          import re,sys
+          log=open(sys.argv[1]).read()
+          pat, want=sys.argv[2:]
+          ids=[m[1] for m in re.finditer(r"(?m)^#(\d+) \[[^\]]+\] (.+)$",log) if pat in m[2]]
+          assert ids, f"No build step matching {pat!r}"
+          actual=[]
+          for id in set(ids):
+              states=re.findall(rf"(?m)^#{id} (CACHED|DONE)\b",log)
+              actual.extend(states)
+          assert want in actual and all(x==want for x in actual), (pat,want,actual)
+          print(f"{pat}: {want}")
+          PY
+          }
+          b initial -f preview/Dockerfile --output=type=cacheonly --build-arg COMMIT=cache-a --build-arg COMMIT_COUNT=1500
+          b release_only -f preview/Dockerfile --load -t cache-check:hn --build-arg COMMIT=cache-b --build-arg COMMIT_COUNT=1501
+          proof release_only 'apt-get update' CACHED
+          proof release_only 'cargo build' CACHED
+          proof release_only 'npm ci' CACHED
+          docker image inspect cache-check:hn --format '{{json .Config.Labels}}' | jq -e '."org.opencontainers.image.revision"=="cache-b" and ."dev.hashcode.hn-preview.commit_count"=="1501"'
+          docker run --rm --pull=never --entrypoint /bin/sh cache-check:hn -ec 'test -x /usr/local/bin/hn && test -d /opt/release/node_modules'
+          printf '\n/* cache probe */\n' >> preview/style.css
+          b css_edit -f preview/Dockerfile --output=type=cacheonly --build-arg COMMIT=cache-c --build-arg COMMIT_COUNT=1502
+          proof css_edit 'apt-get update' CACHED
+          proof css_edit 'cargo build' CACHED
+          proof css_edit 'npm ci' CACHED
+          proof css_edit 'preview/index.html' DONE
