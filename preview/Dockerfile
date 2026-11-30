@@ -10,14 +10,14 @@ COPY preview/package.json preview/package-lock.json ./
 RUN npm ci --omit=dev
 
 FROM debian:bookworm-slim
-ARG COMMIT
-ARG COMMIT_COUNT
-LABEL org.opencontainers.image.source="https://github.com/Shaance/hn" org.opencontainers.image.revision="${COMMIT}" dev.hashcode.hn-preview.commit_count="${COMMIT_COUNT}"
 RUN apt-get update && apt-get install -y --no-install-recommends libssl3 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=build /hn /usr/local/bin/hn
 COPY --from=release-deps /release/node_modules /opt/release/node_modules
 COPY preview/server.mjs preview/docker.mjs preview/adopt.mjs preview/publish.mjs \
      preview/index.html preview/app.js preview/style.css preview/favicon.svg /opt/release/
+ARG COMMIT
+ARG COMMIT_COUNT
+LABEL org.opencontainers.image.source="https://github.com/Shaance/hn" org.opencontainers.image.revision="${COMMIT}" dev.hashcode.hn-preview.commit_count="${COMMIT_COUNT}"
 USER 65534:65534
 ENV HOME=/tmp TERM=xterm-256color COLORTERM=truecolor HN_THEME=dark
 ENTRYPOINT ["/usr/local/bin/hn"]
