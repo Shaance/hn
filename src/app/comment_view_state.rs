@@ -79,15 +79,18 @@ impl App {
     }
 
     pub(crate) fn comment_scroll_anchor(&self) -> Option<(i32, usize)> {
-        self.comment_line_ranges
-            .iter()
-            .find(|r| r.1 <= self.comment_scroll && self.comment_scroll < r.2)
-            .map(|r| (r.0, self.comment_scroll - r.1))
+        // A refresh or restored session can set an anchor before the next frame measures it.
+        self.comment_anchor.or_else(|| {
+            self.comment_line_ranges
+                .iter()
+                .find(|r| r.1 <= self.comment_scroll && self.comment_scroll < r.2)
+                .map(|r| (r.0, self.comment_scroll - r.1))
+        })
     }
 
     pub(crate) fn prepare_comment_layout(&mut self, width: u16) {
         if self.comment_layout_width != width {
-            self.comment_anchor = self.comment_anchor.or_else(|| self.comment_scroll_anchor());
+            self.comment_anchor = self.comment_scroll_anchor();
             self.comment_layout_width = width;
             let selected = self.thread.cursor();
             self.thread
@@ -265,7 +268,7 @@ impl App {
             .collect();
         if ids.is_empty() {
             if for_source {
-                self.comment_anchor = self.comment_anchor.or_else(|| self.comment_scroll_anchor());
+                self.comment_anchor = self.comment_scroll_anchor();
             }
             self.thread.merge_replies(&batch, Ok(vec![]));
             return None;
@@ -361,7 +364,7 @@ impl App {
         }
         let request = self.pending_replies.remove(&id).unwrap();
         if request.for_source {
-            self.comment_anchor = self.comment_anchor.or_else(|| self.comment_scroll_anchor());
+            self.comment_anchor = self.comment_scroll_anchor();
         }
         let result = result.map_err(|error| {
             let message = format!("Failed to load comment children: {error}");
