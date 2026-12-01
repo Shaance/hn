@@ -18,10 +18,8 @@ pub(super) fn feed_tabs(s: &App, k: &Kit, t: tok::Theme, accent: Color, reduced:
             .child(el().w(16.0).h(2.0).radius(1.0).fill(accent)));
     let mut tabs = row().key("feed-tabs").role("radiogroup").label("Feed").focus_group()
         .equal_columns(4).h(36.0).center_y().radius(7.0).fill(k.c.layer_01).child(indicator);
-    for (i, (tab, label)) in [
-        (StoryType::Top, "Top"), (StoryType::New, "New"),
-        (StoryType::Best, "Best"), (StoryType::Saved, "Saved"),
-    ].into_iter().enumerate() {
+    for (i, tab) in [StoryType::Top, StoryType::New, StoryType::Best, StoryType::Saved].into_iter().enumerate() {
+        let label = tab.display_name();
         tabs = tabs.child(row().key(format!("segment{i}")).grid_cell(i).role("radio").label(label)
             .position_in_set(i + 1, 4).focusable(true).focus_selected(i == selected)
             .focus_ring(2.0, 1.0, accent).h(36.0).px(16.0).center().radius(7.0)
@@ -470,5 +468,5 @@ pub(super) fn feed_skeleton(s: &App, t: tok::Theme, cols: Columns, reduced: bool
 }
 
 fn loading_label(tab: StoryType) -> String {
-    format!("Loading {} stories", match tab { StoryType::Top => "Top", StoryType::New => "New", StoryType::Best => "Best", StoryType::Saved => "Saved" })
+    format!("Loading {} stories", tab.display_name())
 }
