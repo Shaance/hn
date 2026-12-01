@@ -359,6 +359,10 @@ impl Default for Reader {
     }
 }
 impl Reader {
+    fn needs_key_repair(&self) -> bool {
+        self.config.key().is_empty() || self.auth_failed
+    }
+
     pub fn new(theme: Theme, summary_root: Option<PathBuf>) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let path = Config::path();

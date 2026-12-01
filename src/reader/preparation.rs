@@ -6,7 +6,7 @@ use super::{
 
 impl Reader {
     pub(super) fn start_queued(&mut self) {
-        if self.config.key().is_empty() || self.auth_failed {
+        if self.needs_key_repair() {
             return;
         }
         let Some(reading) = self.active.and_then(|id| self.readings.get_mut(&id)) else {

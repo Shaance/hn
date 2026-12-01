@@ -17,7 +17,7 @@ impl App {
         if self.thread.is_empty() && (self.is_loading() || self.error().is_some()) {
             return;
         }
-        let anchor = self.comment_anchor.or_else(|| self.comment_scroll_anchor());
+        let anchor = self.comment_scroll_anchor();
         self.reading_sessions.insert(
             story_id,
             ReadingSession {

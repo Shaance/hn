@@ -85,6 +85,23 @@ impl Config {
             saved
         }
     }
+    /// Keep an unchanged environment key in memory. Editing or clearing the field
+    /// disables its environment fallback for this session.
+    pub fn apply_key_edit(&mut self, provider: Provider, input: &str) {
+        let key = input.trim();
+        if key == self.key_for(provider) {
+            return;
+        }
+        let (saved, fallback) = match provider {
+            Provider::OpenRouter => (&mut self.api_key, &mut self.environment_key),
+            Provider::Anthropic => (
+                &mut self.anthropic_api_key,
+                &mut self.anthropic_environment_key,
+            ),
+        };
+        *saved = key.to_owned();
+        fallback.clear();
+    }
     pub fn path() -> Result<PathBuf> {
         let root = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())

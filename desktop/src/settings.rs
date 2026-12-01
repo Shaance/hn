@@ -75,11 +75,6 @@ impl Settings {
         self.draft.profile = profile;
     }
 
-    /// The key the reader typed, trimmed. Never logged, never rendered.
-    fn typed_key(&self) -> &str {
-        self.key.text.trim()
-    }
-
     /// Replace the key field's contents, as typing or pasting does. `replace_text` zeroes the
     /// old allocation, so a replaced key does not linger in the field's buffer.
     pub fn set_key(&mut self, key: &str) {
@@ -93,26 +88,10 @@ impl Settings {
 
     /// Write the draft through `hn_lib`'s writer and return the config the window should use.
     ///
-    /// A key the reader changed replaces the saved one and drops the environment fallback, as
-    /// the terminal app's `apply_settings` does: the file is the source of truth once it holds
-    /// a key. A failure leaves the dialog open with the message.
+    /// A failed save leaves the dialog open with the error and the reader's edits.
     pub fn apply(&mut self) -> Result<Config, String> {
         let mut config = self.draft.clone();
-        let typed = self.typed_key().to_owned();
-        match config.provider {
-            Provider::OpenRouter => {
-                if typed != config.key() {
-                    config.api_key = typed;
-                    config.environment_key.clear();
-                }
-            }
-            Provider::Anthropic => {
-                if typed != config.key() {
-                    config.anthropic_api_key = typed;
-                    config.anthropic_environment_key.clear();
-                }
-            }
-        }
+        config.apply_key_edit(config.provider, &self.key.text);
         let Some(path) = self.path.as_ref() else {
             let message = "Set HOME or XDG_CONFIG_HOME to save settings".to_string();
             self.error = Some(message.clone());

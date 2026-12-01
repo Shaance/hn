@@ -173,7 +173,11 @@ fn loading_shell_has_one_busy_accessible_status_and_no_fake_story_controls() {
     let mut rt = rune::Runtime::new(s, view, (1180.0, 760.0), rune::Env::new(true, 1.0));
     rt.frame(0.0);
     let tree = rt.accessibility_tree();
-    assert_eq!(tree.nodes.iter().filter(|(_, node)| node.is_busy()).count(), 1);
+    let busy_labels: Vec<_> = tree.nodes.iter()
+        .filter(|(_, node)| node.is_busy())
+        .map(|(_, node)| node.label())
+        .collect();
+    assert_eq!(busy_labels, [Some("Loading Top stories")]);
     assert!(rt.elements().iter().all(|e| !e.key.as_deref().is_some_and(|key| key.starts_with("story-"))));
     let viewport = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("feed-list")).unwrap().rect;
     rt.update(|s, tx| { s.request(grid(11, 1), Ranking::Fresh); tx.instant(); });

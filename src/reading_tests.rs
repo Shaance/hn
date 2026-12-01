@@ -371,6 +371,33 @@ fn refresh_keeps_the_current_visible_reply_separate_from_selection() {
 }
 
 #[test]
+fn leaving_after_refresh_keeps_the_new_passage_before_the_next_frame() {
+    let old = comment(
+        10,
+        format!("old-start\n{}", "old passage\n".repeat(200)),
+        &[],
+    );
+    let neighbor = comment(
+        20,
+        format!("neighbor-start\n{}", "neighbor passage\n".repeat(200)),
+        &[],
+    );
+    let mut app = reader(vec![old, neighbor.clone()]);
+    render(&mut app, 240, 80);
+    app.scroll_comment_page(true);
+    let scrolled = render(&mut app, 240, 80);
+    assert!(scrolled.contains("old passage") && !scrolled.contains("old-start"));
+
+    app.begin_comment_refresh();
+    app.set_comments(vec![neighbor]);
+    app.view_stories();
+    let story = story();
+    app.view_comments(story.id, story.title, story.url);
+
+    assert!(render(&mut app, 240, 80).contains("neighbor-start"));
+}
+
+#[test]
 fn refresh_merges_expansion_choices_made_during_loading() {
     for mode in 0..3 {
         let mut app = reader(vec![

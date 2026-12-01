@@ -35,6 +35,45 @@ fn inputs(sent: &[(String, Value)]) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn replacing_a_key_while_an_article_is_running_uses_the_new_result() {
+    let (network, mut requests, server) = network::tests::serve(|_, _, headers| {
+        if headers.contains("Bearer replacement-key") {
+            (
+                200,
+                json!({"choices":[{"message":{"content":r#"{"summary":"Replacement result"}"#}}]})
+                    .to_string(),
+            )
+        } else {
+            (401, "{}".into())
+        }
+    })
+    .await;
+    let mut p = ready();
+    p.network = network;
+    let dir = std::env::temp_dir().join(format!("hn-running-key-edit-{}", std::process::id()));
+    p.config_path = Some(dir.join("summary.json"));
+    p.readings.get_mut(&1).unwrap().article.result = None;
+    p.request(Request::Missing);
+    p.key(KeyCode::Char('M'));
+    p.key(KeyCode::Up);
+    p.key(KeyCode::Delete);
+    for key in "replacement-key".chars() {
+        p.key(KeyCode::Char(key));
+    }
+    p.key(KeyCode::Enter);
+
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(inputs(&sent).len(), 2);
+    assert!(!p.auth_failed);
+    assert_eq!(
+        p.readings[&1].article.result.as_ref().unwrap().value.text,
+        "Replacement result"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+    server.abort();
+}
+
+#[tokio::test]
 async fn captures_survive_model_choices_revisit_retry_and_key_repair() {
     let status = Arc::new(AtomicU16::new(200));
     let response_status = status.clone();
@@ -123,6 +162,36 @@ async fn captures_survive_model_choices_revisit_retry_and_key_repair() {
     assert!(!p.auth_failed);
     assert!(!p.readings[&1].article.failed());
     std::fs::remove_dir_all(dir).unwrap();
+    server.abort();
+}
+
+#[tokio::test]
+async fn rejected_key_keeps_queued_discussion_from_starting() {
+    let (network, mut requests, server) = network::tests::serve(|_, _, _| (401, "{}".into())).await;
+    let mut p = ready();
+    p.network = network;
+    p.readings.get_mut(&1).unwrap().article.result = None;
+    p.request(Request::Missing);
+
+    // The discussion is queued when the in-flight article returns its 401.
+    let discussion = &mut p.readings.get_mut(&1).unwrap().discussion;
+    discussion.result = None;
+    discussion.queue(p.config.profile, &mut p.next_attempt, Request::Missing);
+    let completion = p.jobs.join_next().await.unwrap().unwrap();
+    p.complete(completion);
+    p.poll();
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(inputs(&sent).len(), 1);
+    assert!(p.auth_failed);
+    assert!(matches!(
+        p.readings[&1].discussion.progress,
+        Progress::Queued(_)
+    ));
+
+    let next_attempt = p.next_attempt;
+    p.request(Request::Refresh);
+    assert_eq!(p.next_attempt, next_attempt);
+    assert!(finish(&mut p, &mut requests).await.is_empty());
     server.abort();
 }
 
