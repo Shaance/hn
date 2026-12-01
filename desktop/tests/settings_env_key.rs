@@ -42,6 +42,8 @@ fn apply_saves_only_edited_keys_for_both_providers() {
         settings.toggle_automatic();
         let applied = settings.apply().unwrap();
         assert_eq!(applied.key_for(provider), environment);
+        settings.set_key(&format!("  {environment}  "));
+        settings.apply().unwrap();
         let reloaded = reader::load_config(&path).unwrap();
         let saved = match provider {
             Provider::OpenRouter => &reloaded.api_key,
@@ -51,7 +53,12 @@ fn apply_saves_only_edited_keys_for_both_providers() {
         assert_eq!(reloaded.provider, provider);
         assert_eq!(reloaded.automatic, !before.automatic);
 
-        settings.set_key(edited);
+        let mut clearing = Settings::open(&reloaded, Some(path.clone()), false);
+        clearing.set_key("");
+        assert!(clearing.apply().unwrap().key().is_empty());
+        assert_eq!(reader::load_config(&path).unwrap().key(), environment);
+
+        settings.set_key(&format!("  {edited}  "));
         let applied = settings.apply().unwrap();
         let fallback = match provider {
             Provider::OpenRouter => &applied.environment_key,

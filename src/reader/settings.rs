@@ -102,24 +102,12 @@ impl Reader {
             .is_some_and(|r| r.article.requested() || r.discussion.requested());
         let auto_disabled = self.config.automatic && !s.automatic;
         let profile_changed = s.profile != config.profile;
-        let changed_key = s.provider != config.provider
-            || s.keys[s.provider as usize].trim() != config.key_for(s.provider);
         for provider in [Provider::OpenRouter, Provider::Anthropic] {
-            let key = s.keys[provider as usize].trim();
-            if key != config.key_for(provider) {
-                match provider {
-                    Provider::OpenRouter => {
-                        config.api_key = key.to_owned();
-                        config.environment_key.clear();
-                    }
-                    Provider::Anthropic => {
-                        config.anthropic_api_key = key.to_owned();
-                        config.anthropic_environment_key.clear();
-                    }
-                }
-            }
+            config.apply_key_edit(provider, &s.keys[provider as usize]);
         }
         config.provider = s.provider;
+        let changed_key =
+            config.provider != self.config.provider || config.key() != self.config.key();
         config.profile = s.profile;
         config.automatic = s.automatic;
         let result = self

@@ -91,6 +91,8 @@ fn missing_key_and_save_failure_never_block_reading_or_expose_key() {
     p.key(KeyCode::Enter);
     let output = screen(&mut p, &mut app, 80, 24);
     assert!(!output.contains("secret-value"));
+    assert!(p.config.key().is_empty());
+    assert!(p.jobs.is_empty());
     assert!(p.settings_open());
     p.key(KeyCode::Esc);
     assert!(!p.key(KeyCode::Char('j')));
@@ -205,7 +207,7 @@ async fn provider_selection_keeps_keys_separate_and_completed_reading_intact() {
     p.key(KeyCode::Char('M'));
     p.key(KeyCode::Up);
     p.key(KeyCode::Delete);
-    for c in "saved-native-key".chars() {
+    for c in "  saved-native-key  ".chars() {
         p.key(KeyCode::Char(c));
     }
     p.key(KeyCode::Enter);

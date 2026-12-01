@@ -35,6 +35,45 @@ fn inputs(sent: &[(String, Value)]) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn replacing_a_key_while_an_article_is_running_uses_the_new_result() {
+    let (network, mut requests, server) = network::tests::serve(|_, _, headers| {
+        if headers.contains("Bearer replacement-key") {
+            (
+                200,
+                json!({"choices":[{"message":{"content":r#"{"summary":"Replacement result"}"#}}]})
+                    .to_string(),
+            )
+        } else {
+            (401, "{}".into())
+        }
+    })
+    .await;
+    let mut p = ready();
+    p.network = network;
+    let dir = std::env::temp_dir().join(format!("hn-running-key-edit-{}", std::process::id()));
+    p.config_path = Some(dir.join("summary.json"));
+    p.readings.get_mut(&1).unwrap().article.result = None;
+    p.request(Request::Missing);
+    p.key(KeyCode::Char('M'));
+    p.key(KeyCode::Up);
+    p.key(KeyCode::Delete);
+    for key in "replacement-key".chars() {
+        p.key(KeyCode::Char(key));
+    }
+    p.key(KeyCode::Enter);
+
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(inputs(&sent).len(), 2);
+    assert!(!p.auth_failed);
+    assert_eq!(
+        p.readings[&1].article.result.as_ref().unwrap().value.text,
+        "Replacement result"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+    server.abort();
+}
+
+#[tokio::test]
 async fn captures_survive_model_choices_revisit_retry_and_key_repair() {
     let status = Arc::new(AtomicU16::new(200));
     let response_status = status.clone();
