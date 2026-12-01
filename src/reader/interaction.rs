@@ -37,7 +37,7 @@ impl Reader {
                         || r.article.pending()
                         || r.discussion.pending()
                 });
-            if !retained && (self.config.key().is_empty() || self.auth_failed) {
+            if !retained && self.needs_key_repair() {
                 self.edit_settings();
                 return true;
             }

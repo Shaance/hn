@@ -36,7 +36,7 @@ impl Reader {
             provider: self.config.provider,
             automatic: self.config.automatic,
             profile: self.config.profile,
-            cursor: if self.config.key().is_empty() || self.auth_failed {
+            cursor: if self.needs_key_repair() {
                 1
             } else if retry {
                 5

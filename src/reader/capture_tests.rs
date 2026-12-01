@@ -166,6 +166,36 @@ async fn captures_survive_model_choices_revisit_retry_and_key_repair() {
 }
 
 #[tokio::test]
+async fn rejected_key_keeps_queued_discussion_from_starting() {
+    let (network, mut requests, server) = network::tests::serve(|_, _, _| (401, "{}".into())).await;
+    let mut p = ready();
+    p.network = network;
+    p.readings.get_mut(&1).unwrap().article.result = None;
+    p.request(Request::Missing);
+
+    // The discussion is queued when the in-flight article returns its 401.
+    let discussion = &mut p.readings.get_mut(&1).unwrap().discussion;
+    discussion.result = None;
+    discussion.queue(p.config.profile, &mut p.next_attempt, Request::Missing);
+    let completion = p.jobs.join_next().await.unwrap().unwrap();
+    p.complete(completion);
+    p.poll();
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(inputs(&sent).len(), 1);
+    assert!(p.auth_failed);
+    assert!(matches!(
+        p.readings[&1].discussion.progress,
+        Progress::Queued(_)
+    ));
+
+    let next_attempt = p.next_attempt;
+    p.request(Request::Refresh);
+    assert_eq!(p.next_attempt, next_attempt);
+    assert!(finish(&mut p, &mut requests).await.is_empty());
+    server.abort();
+}
+
+#[tokio::test]
 async fn failed_refresh_does_not_publish_staged_result_or_reuse_old_capture() {
     let mut p = ready();
     p.key(KeyCode::Tab);
