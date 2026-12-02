@@ -293,12 +293,16 @@ impl LinkChooser {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SummaryRequest { Automatic, OnDemand, Regenerate }
+
 /// One open story: the split's left pane and the inspector's two cards.
 pub struct Story {
     pub story: HNCLIItem,
     pub article: ArticleState,
     pub article_summary: ArticleSummaryState,
     pub summary: SummaryState,
+    pub(crate) summary_request: Option<SummaryRequest>,
     pub(crate) restored_summary: Option<RestoredSummary>,
     /// The discussion: the tree, the fold set, the cursor, the re-root and focus mode.
     pub thread: Thread,
@@ -328,6 +332,7 @@ impl Story {
             story,
             article: ArticleState::Loading,
             article_summary: if configured { ArticleSummaryState::Generating { previous: None } } else { ArticleSummaryState::Unconfigured },
+            summary_request: configured.then_some(SummaryRequest::Automatic),
             restored_summary: None,
             summary: if configured {
                 SummaryState::Generating {
@@ -379,7 +384,10 @@ impl Story {
     pub fn land_update(&mut self, update: StoryUpdate, store: Option<&mut SummaryStore>) -> bool {
         match update {
             StoryUpdate::Article { story_id, article, summary_skipped } if story_id == self.id() => {
-                if summary_skipped { self.stop_summary(true); }
+                if summary_skipped {
+                    self.summary_request = None;
+                    self.stop_summary(true);
+                }
                 self.article = match article {
                     Ok((text, partial)) => ArticleState::Ready { text, partial },
                     Err(message) => {
@@ -402,7 +410,10 @@ impl Story {
                 self.land_article_summary(summary);
             }
             StoryUpdate::Discussion { story_id, comments, summary_skipped } if story_id == self.id() => {
-                if summary_skipped { self.stop_summary(false); }
+                if summary_skipped {
+                    self.summary_request = None;
+                    self.stop_summary(false);
+                }
                 if matches!(self.discussion, Some(Ok(()))) {
                     // A newer comments refresh may have arrived before this initial capture.
                     if let Err(message) = comments && self.summary.is_generating() {
@@ -525,7 +536,11 @@ impl Story {
         }
     }
 
-    /// `S`: fold or unfold the summary card.
+    pub(crate) fn summary_unrequested(&self) -> bool {
+        matches!(self.article_summary, ArticleSummaryState::Unconfigured)
+            && matches!(self.summary, SummaryState::Unconfigured)
+    }
+
     pub fn toggle_summary(&mut self) {
         self.summary_open = !self.summary_open;
         if !self.summary_open {
@@ -698,20 +713,13 @@ impl Story {
     }
 
     /// Start a replacement while keeping both readable summaries and their citations.
-    pub fn retry(&mut self, configured: bool) {
+    pub fn retry(&mut self) {
         let mut previous = self.summary.take_displayed();
         if let Some(source) = previous.as_mut().and_then(DisplayedSummary::source_mut) { source.staged = None; }
-        let previous = previous.map(Box::new);
-        let article_previous = self.article_summary.readable().map(str::to_owned);
-        self.summary = if configured {
-            SummaryState::Generating {
-                previous,
-            }
-        } else {
-            SummaryState::Unconfigured
+        self.summary = SummaryState::Generating { previous: previous.map(Box::new) };
+        self.article_summary = ArticleSummaryState::Generating {
+            previous: self.article_summary.readable().map(str::to_owned),
         };
-        self.article_summary = if configured { ArticleSummaryState::Generating { previous: article_previous } }
-            else { ArticleSummaryState::Unconfigured };
     }
 
     pub fn land_refresh(&mut self, result: CommentsRefreshed) {
@@ -862,7 +870,7 @@ mod tests {
     fn a_failed_summary_keeps_the_old_one_readable() {
         let mut failed = story();
         land(&mut failed, Ok(discussion()), |_, _, _| {});
-        failed.retry(true);
+        failed.retry();
         assert!(failed.summary.is_generating());
         assert!(failed.summary.readable().is_some(), "a retry keeps the card readable");
         land(&mut failed, Err(SummaryError::new(
@@ -900,7 +908,7 @@ mod tests {
         story.next_citation();
         assert!(story.open_source());
         let original = story.source().unwrap().captured().text.clone();
-        story.retry(true);
+        story.retry();
         let mut sources = fixtures::sources();
         sources.iter_mut().find(|source| source.id == 901).unwrap().text = "replacement capture".into();
         let mut replacement = discussion();
@@ -922,7 +930,7 @@ mod tests {
             land(&mut story, Ok(discussion()), |_, _, _| {});
             story.next_citation();
             assert!(story.open_source());
-            story.retry(true);
+            story.retry();
             let mut replacement = discussion();
             match replacement_kind {
                 0 => replacement.points[0].sources.reverse(),
@@ -945,7 +953,7 @@ mod tests {
         let mut story = story();
         land(&mut story, Ok(discussion()), |_, _, _| {});
         story.next_citation();
-        story.retry(true);
+        story.retry();
         let mut replacement = discussion();
         for point in &mut replacement.points { point.sources.clear(); }
         assert!(story.land_update(StoryUpdate::Summary { story_id: 2, summary: Ok((replacement, fixtures::sources())), header: Header::new(2, Default::default(), Default::default()), coverage: String::new() }, None));
@@ -958,7 +966,7 @@ mod tests {
     fn failed_article_replacement_keeps_its_previous_synopsis() {
         let mut story = story();
         land(&mut story, Ok(discussion()), |_, _, _| {});
-        story.retry(true);
+        story.retry();
         assert_eq!(story.article_summary.readable(), Some("Article overview."));
         story.land_update(StoryUpdate::ArticleSummary {
             story_id: 2, summary: Err(SummaryError::new("Provider unavailable", false)),

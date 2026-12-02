@@ -92,7 +92,6 @@ impl Reader {
             return;
         };
         let refresh = s.cursor == 4;
-        let generate = s.cursor == 3;
         let retry = s.cursor == 5;
         let repair = s.cursor == 1;
         let mut config = self.config.clone();
@@ -100,8 +99,8 @@ impl Reader {
             .active
             .and_then(|id| self.readings.get(&id))
             .is_some_and(|r| r.article.requested() || r.discussion.requested());
+        let apply_model = requested && (s.cursor == 3 || s.profile != config.profile);
         let auto_disabled = self.config.automatic && !s.automatic;
-        let profile_changed = s.profile != config.profile;
         for provider in [Provider::OpenRouter, Provider::Anthropic] {
             config.apply_key_edit(provider, &s.keys[provider as usize]);
         }
@@ -145,18 +144,17 @@ impl Reader {
                 }
             }
         }
-        if retry || refresh || generate || self.config.automatic || (profile_changed && requested) {
-            self.request(if retry {
-                Request::Retry
-            } else if refresh {
-                Request::Refresh
-            } else if generate || (profile_changed && requested) {
-                Request::Generate
-            } else {
-                Request::Automatic
-            });
+        if retry {
+            self.request(Request::Retry);
+        } else if refresh {
+            self.request(Request::Refresh);
+        } else if apply_model {
+            self.request(Request::Generate);
+        } else if self.config.automatic {
+            self.request(Request::Automatic);
+        } else {
+            self.start_queued();
         }
-        self.start_queued();
     }
     pub(super) fn render_settings(&self, frame: &mut Frame) {
         if let Some(settings) = &self.settings {
@@ -182,8 +180,13 @@ impl Settings {
                     },
                 ),
                 (
-                    "Automatic summaries".into(),
-                    if s.automatic { "On" } else { "Off" }.into(),
+                    "Summarize".into(),
+                    if s.automatic {
+                        "On story open"
+                    } else {
+                        "On demand"
+                    }
+                    .into(),
                 ),
                 (
                     "Model".into(),
@@ -224,7 +227,8 @@ impl Settings {
             lines.push(Line::raw(""));
             let description = match s.cursor {
                 1 => "Type/paste key · Delete clears · input is masked",
-                2 => "Off stops new automatic requests. Submitted work can finish.",
+                2 if s.automatic => "Opening a story requests summaries using your API credits.",
+                2 => "Press S in a story to summarize its article and discussion.",
                 3 => {
                     if s.profile == Profile::Fast {
                         "Fast: Haiku 5.5 · quick overview of the main insights"

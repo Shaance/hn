@@ -35,6 +35,7 @@ pub(super) fn scene_resize(_s: &mut App) {}
 
 /// The story split, settled: the article, the summary card and the discussion.
 pub(super) fn scene_story(s: &mut App) {
+    s.config.automatic = true;
     s.open_story(crate::fixtures::item(
         crate::fixtures::STORY_INDEX,
         crate::fixtures::STORY_ID,

@@ -31,6 +31,7 @@ fn apply_saves_only_edited_keys_for_both_providers() {
     };
 
     let path = std::path::PathBuf::from(root).join("summary.json");
+    assert!(!reader::load_config(&path).unwrap().automatic, "environment keys keep the fresh default on demand");
     for (provider, environment, edited) in [
         (Provider::OpenRouter, OPENROUTER_ENV, OPENROUTER_EDIT),
         (Provider::Anthropic, ANTHROPIC_ENV, ANTHROPIC_EDIT),
@@ -39,7 +40,7 @@ fn apply_saves_only_edited_keys_for_both_providers() {
         assert_eq!(before.key_for(provider), environment);
         let mut settings = Settings::open(&before, Some(path.clone()), false);
         settings.set_provider(provider);
-        settings.toggle_automatic();
+        settings.set_automatic(!before.automatic);
         let applied = settings.apply().unwrap();
         assert_eq!(applied.key_for(provider), environment);
         settings.set_key(&format!("  {environment}  "));

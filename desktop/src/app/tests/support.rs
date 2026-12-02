@@ -80,7 +80,7 @@ pub(super) fn app(headless: bool, saved: SavedView) -> App {
         inspector: Cell::new(inspector()),
         inspector_width: Cell::new(INSPECTOR_WIDTH),
         inspector_default_width: INSPECTOR_WIDTH,
-        config: Config::default(),
+        config: Config { automatic: true, ..Config::default() },
         settings: None,
         help: false,
         zoom: ZoomStep::Z100,

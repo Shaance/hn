@@ -63,8 +63,8 @@ impl Settings {
         self.draft.automatic
     }
 
-    pub fn toggle_automatic(&mut self) {
-        self.draft.automatic = !self.draft.automatic;
+    pub fn set_automatic(&mut self, automatic: bool) {
+        self.draft.automatic = automatic;
     }
 
     pub fn profile(&self) -> Profile {

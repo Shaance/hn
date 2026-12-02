@@ -4,8 +4,9 @@ use super::{App, Arrival, Notice, Live};
 use std::sync::Arc;
 use hn_lib::HNCLIItem;
 use rune::Tx;
+use crate::bridge::SectionWork;
 use crate::story_io::{StoryRequest, StoryUpdate};
-use crate::story::{ArticleSummaryState, Story};
+use crate::story::{ArticleState, ArticleSummaryState, Story, SummaryRequest, SummaryState};
 use super::input::reveal_citation;
 
 impl App {
@@ -30,7 +31,11 @@ impl App {
         if let Some(mut reading) = self.readings.remove(&story.id) {
             self.bridge.resume_story(story.id);
             reading.story = story;
+            let unrequested = reading.summary_request.is_none();
             self.story = Some(reading);
+            if unrequested {
+                self.start_automatic_summary();
+            }
         } else {
             let mut open = Story::opening(story.clone(), self.configured() && self.config.automatic);
             self.restore_summary(&mut open);
@@ -111,7 +116,8 @@ impl App {
         let article = self.story.as_ref().is_some_and(|story|
             matches!(story.article_summary, ArticleSummaryState::Generating { .. }));
         let discussion = self.story.as_ref().is_some_and(|story| story.summary.is_generating());
-        self.bridge.take_story(&self.config, configured && article, configured && discussion)
+        let manual = self.story.as_ref().is_some_and(|s| matches!(s.summary_request, Some(SummaryRequest::OnDemand | SummaryRequest::Regenerate)));
+        self.bridge.take_story(&self.config, manual, configured && article, configured && discussion)
     }
 
     pub(super) fn land_story_update(&mut self, update: StoryUpdate) -> bool {
@@ -221,33 +227,71 @@ impl App {
         if unloaded { self.load_replies(id, retry); }
     }
 
-    /// Retry or regenerate summaries from the current captures, keeping the thread in place.
-    /// The saved line's Regenerate. Without a key there is nothing to regenerate with, so it
-    /// opens the summary settings instead of stopping the restored summaries.
-    pub(crate) fn regenerate_saved_summary(&mut self) {
-        if self.configured() { self.retry_summary(); } else { self.open_summary_settings(); }
+    /// Both first generation and regeneration need a configured provider.
+    pub(crate) fn request_story_summary(&mut self) {
+        if !self.configured() {
+            self.open_summary_settings();
+        } else if self.story.as_ref().is_some_and(Story::summary_unrequested) {
+            self.start_summaries(SummaryRequest::OnDemand);
+        } else {
+            self.retry_summary();
+        }
+    }
+
+    pub(crate) fn activate_summary(&mut self) {
+        if let Some(story) = self.story.as_mut() {
+            if story.summary_unrequested() {
+                story.summary_open = true;
+                self.request_story_summary();
+            } else {
+                story.toggle_summary();
+            }
+        }
+    }
+
+    pub(super) fn start_automatic_summary(&mut self) {
+        if self.config.automatic && self.configured() {
+            self.start_summaries(SummaryRequest::Automatic);
+        }
     }
 
     pub(crate) fn retry_summary(&mut self) {
-        let configured = self.configured();
-        if let Some(story) = self.story.as_mut() {
-            if !configured { story.stop_summaries(); return; }
-            let request = StoryRequest { story: story.story.clone(), config: self.config.clone() };
-            let article = match &story.article {
-                crate::story::ArticleState::Ready { text, partial }
-                    if story.restored_summary.as_ref().is_none_or(|saved| saved.article_age.is_none()) =>
-                    Some((text.clone(), *partial)),
-                _ => None,
-            };
-            let sources = (matches!(story.discussion, Some(Ok(())))
-                && story.restored_summary.as_ref().is_none_or(|saved| saved.discussion.is_none()))
-                .then(|| story.current_sources.clone());
-            story.retry(configured);
-            self.bridge.request_summaries(self.source.clone(), request, article, sources);
-            if self.headless {
-                self.finish_story_now();
-            }
+        if self.configured() {
+            self.start_summaries(SummaryRequest::Regenerate);
         }
+    }
+
+    fn start_summaries(&mut self, intent: SummaryRequest) {
+        let Some(story) = self.story.as_mut() else { return; };
+        let replace = intent == SummaryRequest::Regenerate;
+        let article = replace || matches!(story.article_summary, ArticleSummaryState::Unconfigured);
+        let discussion = replace || matches!(story.summary, SummaryState::Unconfigured);
+        if !article && !discussion { return; }
+        story.summary_request = Some(intent);
+        let request = StoryRequest { story: story.story.clone(), config: self.config.clone() };
+        if replace {
+            story.retry();
+        } else {
+            if article { story.article_summary = ArticleSummaryState::Generating { previous: None }; }
+            if discussion { story.summary = SummaryState::Generating { previous: None }; }
+        }
+        // Opening already started both captures. A first request can use each as it lands.
+        let article = match &story.article {
+            _ if !article => SectionWork::Keep,
+            ArticleState::Loading if !replace => SectionWork::Keep,
+            ArticleState::Ready { text, partial } if story.restored_summary.as_ref().is_none_or(|s| s.article_age.is_none()) =>
+                SectionWork::Summarize((text.clone(), *partial)),
+            _ => SectionWork::Capture,
+        };
+        let discussion = match &story.discussion {
+            _ if !discussion => SectionWork::Keep,
+            None if !replace => SectionWork::Keep,
+            Some(Ok(())) if story.restored_summary.as_ref().is_none_or(|s| s.discussion.is_none()) =>
+                SectionWork::Summarize(story.current_sources.clone()),
+            _ => SectionWork::Capture,
+        };
+        self.bridge.request_sections(self.source.clone(), request, article, discussion);
+        if self.headless { self.finish_story_now(); }
     }
 
     /// Refresh roots and loaded replies without regenerating summaries.

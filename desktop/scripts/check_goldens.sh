@@ -781,13 +781,16 @@ fi
 # The two choices, and both models resolved for the chosen provider.
 provider=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Provider")
   | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
+mode=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Summarize")
+  | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
 profile=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Summary quality")
   | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
 models=$(sq '[.elements[] | select((.key // "") == "fast-model" or (.key // "") == "thorough-model") | .text] | join(",")')
 duplicate_labels=$(sq '[.accessibility | .. | objects | select(.role == "label")
-  | select(.name == "Provider" or .name == "Automatic summaries" or .name == "Summary quality"
+  | select(.name == "Provider" or .name == "Summarize" or .name == "Summary quality"
       or .name == "OpenRouter key" or .name == "Anthropic key")] | length')
 if [ "$provider" = "OpenRouter:checked,Anthropic:unchecked" ] \
+  && [ "$mode" = "On demand:checked,On story open:unchecked" ] \
   && [ "$profile" = "Fast:checked,Thorough:unchecked" ] \
   && [ "$duplicate_labels" = 0 ] \
   && [ "$models" = "anthropic/claude-haiku-5.5,anthropic/claude-sonnet-5.5" ]; then
@@ -796,10 +799,10 @@ else
   bad "settings choices (provider '$provider', profile '$profile', models '$models', duplicate labels '$duplicate_labels')"
 fi
 
-# Feed-opened settings has the switch and common buttons, but no story action.
+# Feed-opened settings has the common buttons, but no story action.
 controls=$(sq '[.accessibility | .. | objects | select(.role == "switch" or .role == "button")
   | .name] | join(",")')
-if [ "$controls" = "Close,Automatic summaries,Cancel,Apply" ]; then
+if [ "$controls" = "Close,Cancel,Apply" ]; then
   pass "settings controls ($controls)"
 else
   bad "settings controls (got '$controls')"

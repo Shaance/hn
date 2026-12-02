@@ -40,6 +40,7 @@ fn reader(root: &Path, network: network::Network, profile: Profile) -> Reader {
         config: Config {
             api_key: "fixture".into(),
             profile,
+            automatic: true,
             ..Config::default()
         },
         ..Reader::default()
