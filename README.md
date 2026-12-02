@@ -106,7 +106,7 @@ The installed binary does not read `.env.local`. That file is only used by the [
 
 Summaries send extracted article text and sampled comment excerpts directly to the selected provider using your API credits. No separate summary service is required. Changing provider preserves completed summaries and applies to new requests; there is no automatic fallback to the other provider.
 
-Automatic summaries are on by default once a key is available. They start when you open a story, while you continue reading. In `M`, use Tab or the arrow keys to select a setting, Space or left/right to change it, Enter to apply, and Esc to cancel. Turn Automatic summaries off to generate them only when requested with `S`. Requests already submitted can still finish.
+Summaries default to **On demand** in the CLI and desktop app. Press `S` in an open story to summarize it. For automatic summaries, press `M`, select **Summarize**, choose **On story open**, and apply. Both apps use the same saved preference. Existing settings keep their saved mode.
 
 ### Fast and Thorough
 

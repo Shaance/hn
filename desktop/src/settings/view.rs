@@ -3,7 +3,7 @@
 use super::*;
 use rune::tok::{self, type_};
 use rune::{Color, El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Kit, SegmentedControl, Switch, TextInput};
+use rune_kit::{Button, ButtonVariant, Dialog, Kit, SegmentedControl, TextInput};
 
 fn panel(t: tok::Theme) -> El {
     col().w_full().padding(16.0).radius(10.0).fill(t.card).border(1.0, t.card_border)
@@ -52,7 +52,7 @@ fn quality_tile(profile: Profile, provider: Provider, checked: bool, t: tok::The
 impl Settings {
     /// The dialog, in the overlay layer. `open` is the app's flag; `on_close` is what `Esc`,
     /// the close button and a click outside all run.
-    pub fn view(&self, k: &Kit, t: tok::Theme, accent: Color, open: bool, has_story: bool, layer: &mut Vec<El>) {
+    pub fn view(&self, k: &Kit, t: tok::Theme, accent: Color, open: bool, story_action: Option<&str>, layer: &mut Vec<El>) {
         let mut kit = k.clone();
         kit.c.bg_accent = accent;
         kit.c.border_focus = accent;
@@ -96,24 +96,23 @@ impl Settings {
             .child(providers)
             .child(key_fields);
 
-        let automatic = Switch::new(self.draft.automatic)
-            .label("Automatic summaries")
-            .hide_label()
-            .on_toggle(|s: &mut crate::app::App| {
+        let mode = SegmentedControl::new(&["On demand", "On story open"], Some(usize::from(self.draft.automatic)))
+            .label("Summarize")
+            .width(None)
+            .on_pick(|s: &mut crate::app::App, picked: usize, _tx: &mut rune::Tx| {
                 if let Some(settings) = s.settings_mut() {
-                    settings.toggle_automatic();
+                    settings.set_automatic(picked == 1);
                 }
             })
             .build(k);
         let summaries_panel = panel(t).key("settings-summaries-panel").gap(16.0)
-            .child(
-                row().key("settings-automatic").w_full().gap(16.0).center_y()
-                    .child(col().grow(1.0).shrink().gap(4.0)
-                        .child(text("Automatic summaries").font(type_::BODY).color(t.text).a11y_hidden())
-                        .child(text("Summarize a story the first time you open it.")
-                            .font(type_::LABEL).color(t.text_secondary).wrap()))
-                    .child(automatic),
-            )
+            .child(col().key("settings-automatic").w_full().gap(6.0)
+                .child(mode)
+                .child(text(if self.draft.automatic {
+                    "Opening a story requests summaries using your API credits."
+                } else {
+                    "Click Summarize or press S in a story."
+                }).font(type_::LABEL).color(t.text_secondary).wrap()))
             .child(el().key("settings-summaries-separator").w_full().h(1.0).fill(t.separator))
             .child(
                 col().key("settings-profile").w_full().gap(8.0)
@@ -140,8 +139,8 @@ impl Settings {
             );
         }
         let actions = row().key("settings-actions").w_full().px(16.0).py(16.0).gap(8.0).center_y()
-            .children(has_story.then(||
-                Button::new("Regenerate summary")
+            .children(story_action.map(|action|
+                Button::new(action)
                     .variant(ButtonVariant::GhostMuted)
                     .on_press(|s: &mut crate::app::App| s.apply_settings(true))
                     .build(k)

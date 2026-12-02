@@ -64,10 +64,7 @@ in-flight work. `r` refreshes comments without regenerating summaries; explicitl
 starts new paid summary requests. On restart, the app reuses saved summary halves and their
 citations from the same folder as the TUI. Regenerating a restored half captures fresh sources.
 
-Turn off Automatic summaries to keep loading articles and comments without starting new
-automatic summary requests. Submitted summaries can finish; Regenerate summary still works
-when automatic generation is off.
-Stories opened with it off keep their manual state until you regenerate their summaries.
+Summaries default to **On demand**. Click **Summarize** or press `S` in a story to request its article and discussion summaries. To start summaries automatically, open summary settings with `M`, select **On story open**, and click **Apply**. The terminal app reads the same saved preference.
 
 Two consequences of a native child view, both worth knowing before you use it:
 
@@ -108,7 +105,7 @@ window and live article page, and is remembered across launches. `?` also opens 
 from the discussion and citation views. The sheet is generated from
 `src/keys.rs`, so it cannot drift from what the window binds.
 
-In a story, `Esc` returns to the feed, `Shift+S` shows or hides the summary, `Shift+J`/`Shift+K`
+In a story, `Esc` returns to the feed, `Shift+S` generates, shows or hides the summary, `Shift+J`/`Shift+K`
 scroll it, and `r` refreshes comments without regenerating either summary. `Tab` selects a
 citation and `Enter` or `o` opens its captured comment alongside the supporting summary points.
 `j`/`k` or Up/Down select comments in either view; `Enter` or `o` toggles replies, `c` collapses the
@@ -123,7 +120,7 @@ actions remain visible.
 shortcuts work when the app chrome or discussion has focus; the live page retains its own
 keyboard while focused.
 
-The desktop feed also accepts `M` for summary settings; the terminal feed does not. Desktop feed navigation uses Left/Right to select the same row in the adjacent column (clamped on a shorter right column). At a column edge they turn the page; in one column they page directly. Forward lands on the first story and backward on the last; known feed ends stay put. Use `n`/`p`, Space, Page Down/Page Up, or the page buttons to change pages. Keyboard selection is instant; pointer selection has a restrained 120 ms color response with fixed text geometry. Completed page changes enter as one group from the navigation direction, 24 pt away and at 0.2 opacity, over about 220 ms. Reduced motion is instant. Discussion arrows retain their existing back/unfold bindings.
+Both feeds accept `M` for summary settings. Desktop feed navigation uses Left/Right to select the same row in the adjacent column (clamped on a shorter right column). At a column edge they turn the page; in one column they page directly. Forward lands on the first story and backward on the last; known feed ends stay put. Use `n`/`p`, Space, Page Down/Page Up, or the page buttons to change pages. Keyboard selection is instant; pointer selection has a restrained 120 ms color response with fixed text geometry. Completed page changes enter as one group from the navigation direction, 24 pt away and at 0.2 opacity, over about 220 ms. Reduced motion is instant. Discussion arrows retain their existing back/unfold bindings.
 
 Moving the pointer over a feed row selects it; clicking the row opens the story. The separate
 Save or Unsave action changes the saved list without opening it.

@@ -307,7 +307,7 @@ pub(super) fn on_story_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         StoryKey::ToggleSummary => {
-            story.toggle_summary();
+            s.activate_summary();
             true
         }
         StoryKey::Refresh => {

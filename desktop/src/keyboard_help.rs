@@ -257,7 +257,7 @@ pub const HELP: &[HelpGroup] = &[
         rows: &[
             HelpRow {
                 keys: &["⇧S"],
-                label: "Show or hide the summary",
+                label: "Summarize, show or hide",
                 action: HelpAction::Story(StoryKey::ToggleSummary),
             },
             HelpRow {

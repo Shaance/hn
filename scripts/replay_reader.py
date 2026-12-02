@@ -61,6 +61,9 @@ def run(binary, output, width, height):
         app.wait(lambda t: "4 Saved" in t and "Nordwand Mono" in t)
         capture("02-saved")
         app.key("c")
+        app.wait(lambda t: "S summarize" in t and count() == 40)
+        assert not fixture.calls, "Opening a story must wait for S"
+        app.key("S")
         app.wait(lambda t: "Replay article control:" in t and count() == 40)
         assert len(fixture.calls) == 2
         assert any(c["status"] == "waiting" for c in fixture.calls)

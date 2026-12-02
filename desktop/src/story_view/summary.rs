@@ -14,10 +14,12 @@ use super::reading_chrome::{reading_transition, skeleton_line};
 pub(super) fn summary_card(s: &Story, k: &Kit, t: tok::Theme, accent: Color, reduced: bool, max_height: f32,
     on_scroll: impl Fn(rune::ScrollPos) + 'static) -> El {
     let reflow = if reduced { Spring::NONE } else { Spring::new(0.18, 0.0) };
-    let content = if s.summary_open {
+    let content = if s.summary_unrequested() {
+        folded_summary(k, t, true)
+    } else if s.summary_open {
         expanded_summary(s, k, t, accent, reduced, max_height, on_scroll)
     } else {
-        folded_summary(k, t)
+        folded_summary(k, t, false)
     };
     col()
         .key("summary-card")
@@ -39,57 +41,51 @@ pub(super) fn summary_card(s: &Story, k: &Kit, t: tok::Theme, accent: Color, red
 fn expanded_summary(s: &Story, k: &Kit, t: tok::Theme, accent: Color, reduced: bool, max_height: f32,
     on_scroll: impl Fn(rune::ScrollPos) + 'static) -> El {
     let mut body = col().w_full().gap(14.0);
-    if matches!(s.article_summary, ArticleSummaryState::Unconfigured)
-        && matches!(s.summary, SummaryState::Unconfigured)
-    {
-        body = body.child(unconfigured(k, t));
-    } else {
-        let article_waiting = matches!(&s.article_summary, ArticleSummaryState::Generating { previous: None });
-        let article_motion = if reduced || article_waiting { Spring::NONE } else { Spring::new(0.20, 0.0) };
-        let mut article = col().key("article-summary-content").w_full().gap(7.0)
-            .transition(Transition::none()).instant_changes();
-        if let Some(value) = s.article_summary.readable() {
-            article = article.child(text(value.to_string()).key("article-summary").font(type_::BODY).color(t.text)
-                .selectable(true).selection_color(k.selection()).wrap());
-        }
-        match &s.article_summary {
-            ArticleSummaryState::Generating { previous } if previous.is_none() => {},
-            ArticleSummaryState::Generating { .. } => article = article.child(text("Updating article summary…").role("status").font(type_::LABEL).color(t.text_secondary)),
-            ArticleSummaryState::Failed { message, .. } => article = article.child(text(format!("Article summary unavailable: {message}")).role("alert").font(type_::LABEL).color(t.text_secondary).wrap())
-                .child(quiet_button("Retry summaries").on_press(|s: &mut App| s.retry_summary()).build(k).cursor(rune::Cursor::Pointer).self_start()),
-            _ => {}
-        }
-        let discussion_waiting = matches!(&s.summary, SummaryState::Generating { previous: None });
-        let discussion_motion = if reduced || discussion_waiting { Spring::NONE } else { Spring::new(0.20, 0.0) };
-        let mut discussion = col().key("discussion-summary-content").w_full().gap(7.0)
-            .transition(Transition::none()).instant_changes();
-        if let Some(summary) = s.summary.readable() {
-            discussion = discussion.child(bullets(s, summary, k, t, accent));
-        }
-        match &s.summary {
-            SummaryState::Generating { previous } if previous.is_none() => {},
-            SummaryState::Generating { .. } => discussion = discussion.child(text("Updating discussion summary…").role("status").font(type_::LABEL).color(t.text_secondary)),
-            SummaryState::Failed { message, auth, .. } => discussion = discussion.child(failure(message, *auth, k, t)),
-            _ => {}
-        }
-        body = body
-            .children((!matches!(s.article_summary, ArticleSummaryState::Unconfigured)).then(|| col().w_full().gap(6.0)
-            .child(text("Article").key("article-summary-heading").role("heading").level(3).font(type_::SECTION).color(t.text_secondary))
-            .child(col().key("article-summary-body").w_full().child_exit(Transition::none())
-                .child(col().key("article-summary-result").w_full().transition(Transition::none()).animated_changes()
-                    .motion(Spring::NONE).opacity(if article_waiting && !reduced { 0.4 } else { 1.0 })
-                    .offset(0.0, if article_waiting && !reduced { 8.0 } else { 0.0 })
-                    .opacity_motion(article_motion).offset_motion(article_motion).child(article))
-                .children(article_waiting.then(|| generating(k, t, "Reading the article…"))))))
-            .children((!matches!(s.summary, SummaryState::Unconfigured)).then(|| col().w_full().gap(6.0)
-            .child(text("Discussion").key("discussion-summary-heading").role("heading").level(3).font(type_::SECTION).color(t.text_secondary))
-            .child(col().key("discussion-summary-body").w_full().child_exit(Transition::none())
-                .child(col().key("discussion-summary-result").w_full().transition(Transition::none()).animated_changes()
-                    .motion(Spring::NONE).opacity(if discussion_waiting && !reduced { 0.4 } else { 1.0 })
-                    .offset(0.0, if discussion_waiting && !reduced { 8.0 } else { 0.0 })
-                    .opacity_motion(discussion_motion).offset_motion(discussion_motion).child(discussion))
-                .children(discussion_waiting.then(|| generating(k, t, "Reading the discussion…"))))));
+    let article_waiting = matches!(&s.article_summary, ArticleSummaryState::Generating { previous: None });
+    let article_motion = if reduced || article_waiting { Spring::NONE } else { Spring::new(0.20, 0.0) };
+    let mut article = col().key("article-summary-content").w_full().gap(7.0)
+        .transition(Transition::none()).instant_changes();
+    if let Some(value) = s.article_summary.readable() {
+        article = article.child(text(value.to_string()).key("article-summary").font(type_::BODY).color(t.text)
+            .selectable(true).selection_color(k.selection()).wrap());
     }
+    match &s.article_summary {
+        ArticleSummaryState::Generating { previous } if previous.is_none() => {},
+        ArticleSummaryState::Generating { .. } => article = article.child(text("Updating article summary…").role("status").font(type_::LABEL).color(t.text_secondary)),
+        ArticleSummaryState::Failed { message, .. } => article = article.child(text(format!("Article summary unavailable: {message}")).role("alert").font(type_::LABEL).color(t.text_secondary).wrap())
+            .child(quiet_button("Retry summaries").on_press(|s: &mut App| s.retry_summary()).build(k).cursor(rune::Cursor::Pointer).self_start()),
+        _ => {}
+    }
+    let discussion_waiting = matches!(&s.summary, SummaryState::Generating { previous: None });
+    let discussion_motion = if reduced || discussion_waiting { Spring::NONE } else { Spring::new(0.20, 0.0) };
+    let mut discussion = col().key("discussion-summary-content").w_full().gap(7.0)
+        .transition(Transition::none()).instant_changes();
+    if let Some(summary) = s.summary.readable() {
+        discussion = discussion.child(bullets(s, summary, k, t, accent));
+    }
+    match &s.summary {
+        SummaryState::Generating { previous } if previous.is_none() => {},
+        SummaryState::Generating { .. } => discussion = discussion.child(text("Updating discussion summary…").role("status").font(type_::LABEL).color(t.text_secondary)),
+        SummaryState::Failed { message, auth, .. } => discussion = discussion.child(failure(message, *auth, k, t)),
+        _ => {}
+    }
+    body = body
+        .children((!matches!(s.article_summary, ArticleSummaryState::Unconfigured)).then(|| col().w_full().gap(6.0)
+        .child(text("Article").key("article-summary-heading").role("heading").level(3).font(type_::SECTION).color(t.text_secondary))
+        .child(col().key("article-summary-body").w_full().child_exit(Transition::none())
+            .child(col().key("article-summary-result").w_full().transition(Transition::none()).animated_changes()
+                .motion(Spring::NONE).opacity(if article_waiting && !reduced { 0.4 } else { 1.0 })
+                .offset(0.0, if article_waiting && !reduced { 8.0 } else { 0.0 })
+                .opacity_motion(article_motion).offset_motion(article_motion).child(article))
+            .children(article_waiting.then(|| generating(k, t, "Reading the article…"))))))
+        .children((!matches!(s.summary, SummaryState::Unconfigured)).then(|| col().w_full().gap(6.0)
+        .child(text("Discussion").key("discussion-summary-heading").role("heading").level(3).font(type_::SECTION).color(t.text_secondary))
+        .child(col().key("discussion-summary-body").w_full().child_exit(Transition::none())
+            .child(col().key("discussion-summary-result").w_full().transition(Transition::none()).animated_changes()
+                .motion(Spring::NONE).opacity(if discussion_waiting && !reduced { 0.4 } else { 1.0 })
+                .offset(0.0, if discussion_waiting && !reduced { 8.0 } else { 0.0 })
+                .opacity_motion(discussion_motion).offset_motion(discussion_motion).child(discussion))
+            .children(discussion_waiting.then(|| generating(k, t, "Reading the discussion…"))))));
     let scroll = col().key("summary-scroll").role("region").label("Summary content").focusable(true);
     // Inline citations share the viewport's keyboard focus; the selected chip shows it.
     let scroll = if s.focused_citation().is_some() { scroll.no_focus_ring() } else { scroll };
@@ -112,7 +108,7 @@ fn expanded_summary(s: &Story, k: &Kit, t: tok::Theme, accent: Color, reduced: b
                         .spans(vec![Span::new(range.start, range.end).underline(accent)])
                         .link(Link::new(range, "regenerate").role("button").label("Regenerate summary")
                             .hover(LinkPaint::new().color(t.text).underline(accent)))
-                        .on_link(|s: &mut App, _, _| s.regenerate_saved_summary())
+                        .on_link(|s: &mut App, _, _| s.request_story_summary())
                 }
             })
     } else {
@@ -292,36 +288,12 @@ fn failure(message: &str, auth: bool, k: &Kit, t: tok::Theme) -> El {
         )
 }
 
-fn unconfigured(k: &Kit, t: tok::Theme) -> El {
-    col()
-        .key("summary-unconfigured")
-        .w_full()
-        .gap(6.0)
-        .child(
-            text("No summary yet")
-                .font(type_::TITLE)
-                .color(t.text),
-        )
-        .child(
-            text("Open summary settings to add an API key or generate a summary.")
-                .key("summary-unconfigured-hint")
-                .font(type_::LABEL)
-                .color(t.text_secondary)
-                .wrap(),
-        )
-        .child(
-            quiet_button("Open settings")
-                .on_press(|s: &mut App| s.open_summary_settings())
-                .build(k).key("summary-settings").cursor(rune::Cursor::Pointer).self_start(),
-        )
-}
-
 /// A compact, clickable control returns the space to the summary.
-fn folded_summary(k: &Kit, t: tok::Theme) -> El {
+fn folded_summary(k: &Kit, t: tok::Theme, unrequested: bool) -> El {
     row()
         .key("summary-folded")
-        .role("button").label("Show summary").focusable(true)
-        .on_press(|s: &mut App| { if let Some(story) = s.story_mut() { story.toggle_summary(); } })
+        .role("button").label(if unrequested { "Summarize" } else { "Show summary" }).focusable(true)
+        .on_press(|s: &mut App| { s.activate_summary(); })
         .hover(k.c.hover).press(k.c.pressed).cursor(rune::Cursor::Pointer)
         .w_full()
         .gap(8.0)
@@ -336,7 +308,7 @@ fn folded_summary(k: &Kit, t: tok::Theme) -> El {
         )
         .child(el().grow(1.0))
         .child(
-            text("Show")
+            text(if unrequested { "Summarize" } else { "Show" })
                 .font(type_::LABEL)
                 .color(t.text_secondary),
         )

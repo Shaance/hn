@@ -26,15 +26,15 @@
               {
                 "bounds": [
                   330.0,
-                  108.4,
+                  101.5,
                   520.0,
-                  543.3
+                  557.0
                 ],
                 "children": [
                   {
                     "bounds": [
                       330.0,
-                      108.4,
+                      101.5,
                       520.0,
                       50.0
                     ],
@@ -42,7 +42,7 @@
                       {
                         "bounds": [
                           346.0,
-                          124.4,
+                          117.5,
                           470.0,
                           16.0
                         ],
@@ -56,7 +56,7 @@
                         ],
                         "bounds": [
                           816.0,
-                          122.4,
+                          115.5,
                           20.0,
                           20.0
                         ],
@@ -71,17 +71,17 @@
                   {
                     "bounds": [
                       330.0,
-                      158.4,
+                      151.5,
                       520.0,
-                      493.3
+                      507.0
                     ],
                     "children": [
                       {
                         "bounds": [
                           330.0,
-                          158.4,
+                          151.5,
                           520.0,
-                          493.3
+                          507.0
                         ],
                         "children": [
                           {
@@ -92,9 +92,9 @@
                             ],
                             "bounds": [
                               346.0,
-                              158.4,
+                              151.5,
                               488.0,
-                              436.3
+                              450.0
                             ],
                             "children": [
                               {
@@ -103,9 +103,9 @@
                                 ],
                                 "bounds": [
                                   346.0,
-                                  158.4,
+                                  151.5,
                                   488.0,
-                                  436.3
+                                  450.0
                                 ],
                                 "children": [
                                   {
@@ -114,7 +114,7 @@
                                     ],
                                     "bounds": [
                                       346.0,
-                                      158.4,
+                                      151.5,
                                       488.0,
                                       168.4
                                     ],
@@ -125,7 +125,7 @@
                                         ],
                                         "bounds": [
                                           346.0,
-                                          158.4,
+                                          151.5,
                                           488.0,
                                           14.4
                                         ],
@@ -139,7 +139,7 @@
                                         ],
                                         "bounds": [
                                           346.0,
-                                          180.8,
+                                          173.9,
                                           488.0,
                                           146.0
                                         ],
@@ -150,7 +150,7 @@
                                             ],
                                             "bounds": [
                                               362.0,
-                                              196.8,
+                                              189.9,
                                               456.0,
                                               28.0
                                             ],
@@ -163,7 +163,7 @@
                                                 ],
                                                 "bounds": [
                                                   362.0,
-                                                  196.8,
+                                                  189.9,
                                                   228.0,
                                                   28.0
                                                 ],
@@ -183,7 +183,7 @@
                                                 ],
                                                 "bounds": [
                                                   590.0,
-                                                  196.8,
+                                                  189.9,
                                                   228.0,
                                                   28.0
                                                 ],
@@ -207,7 +207,7 @@
                                             ],
                                             "bounds": [
                                               362.0,
-                                              240.8,
+                                              233.9,
                                               456.0,
                                               70.0
                                             ],
@@ -218,7 +218,7 @@
                                                 ],
                                                 "bounds": [
                                                   362.0,
-                                                  261.8,
+                                                  254.9,
                                                   448.0,
                                                   28.0
                                                 ],
@@ -233,7 +233,7 @@
                                                     ],
                                                     "bounds": [
                                                       370.0,
-                                                      267.8,
+                                                      260.9,
                                                       440.0,
                                                       16.0
                                                     ],
@@ -255,7 +255,7 @@
                                                 ],
                                                 "bounds": [
                                                   362.0,
-                                                  295.8,
+                                                  288.9,
                                                   456.0,
                                                   15.0
                                                 ],
@@ -280,9 +280,9 @@
                                     ],
                                     "bounds": [
                                       346.0,
-                                      350.8,
+                                      343.9,
                                       488.0,
-                                      223.9
+                                      237.6
                                     ],
                                     "children": [
                                       {
@@ -291,7 +291,7 @@
                                         ],
                                         "bounds": [
                                           346.0,
-                                          350.8,
+                                          343.9,
                                           488.0,
                                           14.4
                                         ],
@@ -305,9 +305,9 @@
                                         ],
                                         "bounds": [
                                           346.0,
-                                          373.1,
+                                          366.3,
                                           488.0,
-                                          201.5
+                                          215.3
                                         ],
                                         "children": [
                                           {
@@ -316,9 +316,9 @@
                                             ],
                                             "bounds": [
                                               362.0,
-                                              389.1,
+                                              382.3,
                                               456.0,
-                                              35.3
+                                              49.0
                                             ],
                                             "children": [
                                               {
@@ -327,30 +327,68 @@
                                                 ],
                                                 "bounds": [
                                                   362.0,
-                                                  409.4,
-                                                  404.0,
-                                                  15.0
+                                                  382.3,
+                                                  456.0,
+                                                  28.0
                                                 ],
-                                                "name": "Summarize a story the first time you open it.",
-                                                "role": "label"
+                                                "children": [
+                                                  {
+                                                    "actions": [
+                                                      "click",
+                                                      "focus",
+                                                      "scroll-into-view"
+                                                    ],
+                                                    "bounds": [
+                                                      362.0,
+                                                      382.3,
+                                                      228.0,
+                                                      28.0
+                                                    ],
+                                                    "key": "segment0",
+                                                    "name": "On demand",
+                                                    "position": 1,
+                                                    "role": "radio-button",
+                                                    "states": [
+                                                      "checked"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "actions": [
+                                                      "click",
+                                                      "focus",
+                                                      "scroll-into-view"
+                                                    ],
+                                                    "bounds": [
+                                                      590.0,
+                                                      382.3,
+                                                      228.0,
+                                                      28.0
+                                                    ],
+                                                    "key": "segment1",
+                                                    "name": "On story open",
+                                                    "position": 2,
+                                                    "role": "radio-button",
+                                                    "states": [
+                                                      "unchecked"
+                                                    ]
+                                                  }
+                                                ],
+                                                "name": "Summarize",
+                                                "role": "radio-group",
+                                                "setSize": 2
                                               },
                                               {
                                                 "actions": [
-                                                  "click",
-                                                  "focus",
                                                   "scroll-into-view"
                                                 ],
                                                 "bounds": [
-                                                  782.0,
-                                                  398.8,
-                                                  36.0,
-                                                  16.0
+                                                  362.0,
+                                                  416.3,
+                                                  456.0,
+                                                  15.0
                                                 ],
-                                                "name": "Automatic summaries",
-                                                "role": "switch",
-                                                "states": [
-                                                  "checked"
-                                                ]
+                                                "name": "Click Summarize or press S in a story.",
+                                                "role": "label"
                                               }
                                             ],
                                             "key": "settings-automatic",
@@ -362,7 +400,7 @@
                                             ],
                                             "bounds": [
                                               362.0,
-                                              440.4,
+                                              447.3,
                                               456.0,
                                               1.0
                                             ],
@@ -375,7 +413,7 @@
                                             ],
                                             "bounds": [
                                               362.0,
-                                              457.4,
+                                              464.3,
                                               456.0,
                                               101.3
                                             ],
@@ -386,7 +424,7 @@
                                                 ],
                                                 "bounds": [
                                                   362.0,
-                                                  480.4,
+                                                  487.3,
                                                   456.0,
                                                   78.3
                                                 ],
@@ -399,7 +437,7 @@
                                                     ],
                                                     "bounds": [
                                                       362.0,
-                                                      480.4,
+                                                      487.3,
                                                       223.0,
                                                       78.3
                                                     ],
@@ -420,7 +458,7 @@
                                                     ],
                                                     "bounds": [
                                                       595.0,
-                                                      480.4,
+                                                      487.3,
                                                       223.0,
                                                       78.3
                                                     ],
@@ -470,7 +508,7 @@
                           {
                             "bounds": [
                               330.0,
-                              594.6,
+                              601.5,
                               520.0,
                               57.0
                             ],
@@ -478,7 +516,7 @@
                               {
                                 "bounds": [
                                   330.0,
-                                  594.6,
+                                  601.5,
                                   520.0,
                                   1.0
                                 ],
@@ -488,7 +526,7 @@
                               {
                                 "bounds": [
                                   330.0,
-                                  595.6,
+                                  602.5,
                                   520.0,
                                   56.0
                                 ],
@@ -500,7 +538,7 @@
                                     ],
                                     "bounds": [
                                       698.7,
-                                      611.6,
+                                      618.5,
                                       67.2,
                                       24.0
                                     ],
@@ -514,7 +552,7 @@
                                     ],
                                     "bounds": [
                                       773.9,
-                                      611.6,
+                                      618.5,
                                       60.1,
                                       24.0
                                     ],
@@ -5442,9 +5480,9 @@
       "radius": 6.0,
       "rect": [
         330.0,
-        108.38,
+        101.5,
         520.0,
-        543.25
+        557.0
       ],
       "role": "dialog",
       "scale": 1.0,
@@ -5483,7 +5521,7 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        108.38,
+        101.5,
         520.0,
         50.0
       ],
@@ -5505,7 +5543,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        124.38,
+        117.5,
         470.0,
         16.0
       ],
@@ -5528,7 +5566,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        124.38,
+        117.5,
         470.0,
         16.0
       ],
@@ -5561,7 +5599,7 @@
       "radius": 6.0,
       "rect": [
         816.0,
-        122.38,
+        115.5,
         20.0,
         20.0
       ],
@@ -5585,7 +5623,7 @@
       "radius": 0.0,
       "rect": [
         818.0,
-        124.38,
+        117.5,
         16.0,
         16.0
       ],
@@ -5608,9 +5646,9 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        158.38,
+        151.5,
         520.0,
-        493.25
+        507.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5631,9 +5669,9 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        158.38,
+        151.5,
         520.0,
-        493.25
+        507.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5653,9 +5691,9 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        158.38,
+        151.5,
         520.0,
-        436.25
+        450.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5676,9 +5714,9 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        158.38,
+        151.5,
         488.0,
-        436.25
+        450.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5699,9 +5737,9 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        158.38,
+        151.5,
         488.0,
-        436.25
+        450.0
       ],
       "role": "group",
       "scale": 1.0
@@ -5722,7 +5760,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        158.38,
+        151.5,
         488.0,
         168.38
       ],
@@ -5746,7 +5784,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        158.38,
+        151.5,
         488.0,
         14.38
       ],
@@ -5779,7 +5817,7 @@
       "radius": 10.0,
       "rect": [
         346.0,
-        180.75,
+        173.88,
         488.0,
         146.0
       ],
@@ -5803,7 +5841,7 @@
       "radius": 6.0,
       "rect": [
         362.0,
-        196.75,
+        189.88,
         456.0,
         28.0
       ],
@@ -5838,7 +5876,7 @@
       "radius": 6.0,
       "rect": [
         362.0,
-        196.75,
+        189.88,
         228.0,
         28.0
       ],
@@ -5872,7 +5910,7 @@
       "radius": 0.0,
       "rect": [
         439.29,
-        204.25,
+        197.38,
         73.42,
         13.0
       ],
@@ -5905,7 +5943,7 @@
       "radius": 6.0,
       "rect": [
         590.0,
-        196.75,
+        189.88,
         228.0,
         28.0
       ],
@@ -5929,7 +5967,7 @@
       "radius": 0.0,
       "rect": [
         674.2,
-        204.25,
+        197.38,
         59.6,
         13.0
       ],
@@ -5961,7 +5999,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        240.75,
+        233.88,
         456.0,
         70.0
       ],
@@ -5984,7 +6022,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        240.75,
+        233.88,
         456.0,
         15.0
       ],
@@ -6015,7 +6053,7 @@
       "radius": 6.0,
       "rect": [
         362.0,
-        261.75,
+        254.88,
         456.0,
         28.0
       ],
@@ -6038,7 +6076,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        261.75,
+        254.88,
         448.0,
         28.0
       ],
@@ -6060,7 +6098,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        275.75,
+        268.88,
         2.0,
         0.0
       ],
@@ -6085,7 +6123,7 @@
       "radius": 0.0,
       "rect": [
         370.0,
-        267.75,
+        260.88,
         440.0,
         16.0
       ],
@@ -6117,7 +6155,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        295.75,
+        288.88,
         456.0,
         15.0
       ],
@@ -6149,9 +6187,9 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        350.75,
+        343.88,
         488.0,
-        223.88
+        237.63
       ],
       "role": "group",
       "scale": 1.0
@@ -6173,7 +6211,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        350.75,
+        343.88,
         488.0,
         14.38
       ],
@@ -6206,9 +6244,9 @@
       "radius": 10.0,
       "rect": [
         346.0,
-        373.13,
+        366.25,
         488.0,
-        201.5
+        215.25
       ],
       "role": "group",
       "scale": 1.0
@@ -6229,9 +6267,9 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        389.13,
+        382.25,
         456.0,
-        35.25
+        49.0
       ],
       "role": "group",
       "scale": 1.0
@@ -6239,24 +6277,70 @@
     {
       "backdropBlur": 0.0,
       "blur": 0.0,
-      "fill": "#00000000",
+      "fill": "#121314ff",
       "focusVisible": false,
       "focusable": false,
       "focused": false,
       "inert": false,
+      "label": "Summarize",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
       "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0",
-      "radius": 0.0,
+      "radius": 6.0,
       "rect": [
         362.0,
-        389.13,
-        404.0,
-        35.25
+        382.25,
+        456.0,
+        28.0
       ],
-      "role": "group",
-      "scale": 1.0
+      "role": "radiogroup",
+      "scale": 1.0,
+      "shadows": [
+        {
+          "blur": 0.0,
+          "color": "#ffffff0d",
+          "inset": false,
+          "spread": 0.5,
+          "x": 0.0,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "itemSelected": true,
+      "key": "segment0",
+      "label": "On demand",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/segment0",
+      "radius": 6.0,
+      "rect": [
+        362.0,
+        382.25,
+        228.0,
+        28.0
+      ],
+      "role": "radio",
+      "scale": 1.0,
+      "shadows": [
+        {
+          "blur": 0.0,
+          "color": "#ffffff0e",
+          "inset": false,
+          "spread": 0.5,
+          "x": 0.0,
+          "y": 0.0
+        }
+      ]
     },
     {
       "backdropBlur": 0.0,
@@ -6267,24 +6351,82 @@
       "focusable": false,
       "focused": false,
       "inert": false,
+      "key": "label",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/#0",
+      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/segment0/label",
       "radius": 0.0,
       "rect": [
-        362.0,
-        389.13,
-        404.0,
-        16.25
+        440.43,
+        389.75,
+        71.15,
+        13.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Automatic summaries",
+      "text": "On demand",
       "textStyle": {
         "family": "Inter",
         "italic": false,
-        "lineHeight": 16.25,
+        "lineHeight": 13.0,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "segment1",
+      "label": "On story open",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/segment1",
+      "radius": 6.0,
+      "rect": [
+        590.0,
+        382.25,
+        228.0,
+        28.0
+      ],
+      "role": "radio",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "label",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/segment1/label",
+      "radius": 0.0,
+      "rect": [
+        660.43,
+        389.75,
+        87.14,
+        13.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "On story open",
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 13.0,
         "size": 13.0,
         "tracking": 0.0,
         "weight": 400.0
@@ -6302,17 +6444,17 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#0/#1",
+      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#1",
       "radius": 0.0,
       "rect": [
         362.0,
-        409.38,
-        404.0,
+        416.25,
+        456.0,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Summarize a story the first time you open it.",
+      "text": "Click Summarize or press S in a story.",
       "textStyle": {
         "family": "Inter",
         "italic": false,
@@ -6321,86 +6463,6 @@
         "tracking": 0.0,
         "weight": 500.0
       }
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#00000000",
-      "focusVisible": false,
-      "focusable": true,
-      "focused": false,
-      "inert": false,
-      "label": "Automatic summaries",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#1",
-      "radius": 0.0,
-      "rect": [
-        782.0,
-        398.75,
-        36.0,
-        16.0
-      ],
-      "role": "switch",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "fill": "#f48d2fff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "control",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#1/control",
-      "radius": 8.0,
-      "rect": [
-        782.0,
-        398.75,
-        36.0,
-        16.0
-      ],
-      "role": "group",
-      "scale": 1.0
-    },
-    {
-      "backdropBlur": 0.0,
-      "blur": 0.0,
-      "borderColor": "#ffffffff",
-      "fill": "#fafafaff",
-      "focusVisible": false,
-      "focusable": false,
-      "focused": false,
-      "inert": false,
-      "key": "thumb",
-      "layerOpacity": 1.0,
-      "loopPhase": null,
-      "opacity": 1.0,
-      "path": "kit-root/settings-layer/settings-dialog/body/settings-body/#0/settings-scroll/settings-fields/settings-summaries-group/settings-summaries-panel/settings-automatic/#1/control/thumb",
-      "radius": 7.0,
-      "rect": [
-        796.0,
-        399.75,
-        21.0,
-        14.0
-      ],
-      "role": "group",
-      "scale": 1.0,
-      "shadows": [
-        {
-          "blur": 0.5,
-          "color": "#0000004d",
-          "inset": false,
-          "spread": 0.0,
-          "x": 0.0,
-          "y": 0.5
-        }
-      ]
     },
     {
       "backdropBlur": 0.0,
@@ -6418,7 +6480,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        440.38,
+        447.25,
         456.0,
         1.0
       ],
@@ -6441,7 +6503,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        457.38,
+        464.25,
         456.0,
         101.25
       ],
@@ -6464,7 +6526,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        457.38,
+        464.25,
         456.0,
         15.0
       ],
@@ -6497,7 +6559,7 @@
       "radius": 0.0,
       "rect": [
         362.0,
-        480.38,
+        487.25,
         456.0,
         78.25
       ],
@@ -6524,7 +6586,7 @@
       "radius": 8.0,
       "rect": [
         362.0,
-        480.38,
+        487.25,
         223.0,
         78.25
       ],
@@ -6546,7 +6608,7 @@
       "radius": 0.0,
       "rect": [
         374.0,
-        492.38,
+        499.25,
         199.0,
         54.25
       ],
@@ -6569,7 +6631,7 @@
       "radius": 0.0,
       "rect": [
         374.0,
-        492.38,
+        499.25,
         199.0,
         16.25
       ],
@@ -6601,7 +6663,7 @@
       "radius": 0.0,
       "rect": [
         374.0,
-        512.63,
+        519.5,
         199.0,
         15.0
       ],
@@ -6634,7 +6696,7 @@
       "radius": 0.0,
       "rect": [
         374.0,
-        531.63,
+        538.5,
         199.0,
         15.0
       ],
@@ -6669,7 +6731,7 @@
       "radius": 8.0,
       "rect": [
         595.0,
-        480.38,
+        487.25,
         223.0,
         78.25
       ],
@@ -6691,7 +6753,7 @@
       "radius": 0.0,
       "rect": [
         607.0,
-        492.38,
+        499.25,
         199.0,
         54.25
       ],
@@ -6714,7 +6776,7 @@
       "radius": 0.0,
       "rect": [
         607.0,
-        492.38,
+        499.25,
         199.0,
         16.25
       ],
@@ -6746,7 +6808,7 @@
       "radius": 0.0,
       "rect": [
         607.0,
-        512.63,
+        519.5,
         199.0,
         15.0
       ],
@@ -6779,7 +6841,7 @@
       "radius": 0.0,
       "rect": [
         607.0,
-        531.63,
+        538.5,
         199.0,
         15.0
       ],
@@ -6811,7 +6873,7 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        594.63,
+        601.5,
         520.0,
         57.0
       ],
@@ -6834,7 +6896,7 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        594.63,
+        601.5,
         520.0,
         1.0
       ],
@@ -6857,7 +6919,7 @@
       "radius": 0.0,
       "rect": [
         330.0,
-        595.63,
+        602.5,
         520.0,
         56.0
       ],
@@ -6879,7 +6941,7 @@
       "radius": 0.0,
       "rect": [
         346.0,
-        623.63,
+        630.5,
         344.71,
         0.0
       ],
@@ -6902,7 +6964,7 @@
       "radius": 6.0,
       "rect": [
         698.71,
-        611.63,
+        618.5,
         67.16,
         24.0
       ],
@@ -6944,7 +7006,7 @@
       "radius": 0.0,
       "rect": [
         710.71,
-        613.63,
+        620.5,
         43.16,
         20.0
       ],
@@ -6976,7 +7038,7 @@
       "radius": 6.0,
       "rect": [
         773.87,
-        611.63,
+        618.5,
         60.13,
         24.0
       ],
@@ -7010,7 +7072,7 @@
       "radius": 0.0,
       "rect": [
         785.87,
-        613.63,
+        620.5,
         36.13,
         20.0
       ],

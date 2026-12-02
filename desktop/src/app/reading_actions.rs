@@ -31,6 +31,9 @@ impl App {
             self.bridge.resume_story(story.id);
             reading.story = story;
             self.story = Some(reading);
+            if !self.bridge.is_story_pending() {
+                self.start_automatic_summary();
+            }
         } else {
             let mut open = Story::opening(story.clone(), self.configured() && self.config.automatic);
             self.restore_summary(&mut open);
@@ -221,14 +224,33 @@ impl App {
         if unloaded { self.load_replies(id, retry); }
     }
 
-    /// Retry or regenerate summaries from the current captures, keeping the thread in place.
-    /// The saved line's Regenerate. Without a key there is nothing to regenerate with, so it
-    /// opens the summary settings instead of stopping the restored summaries.
-    pub(crate) fn regenerate_saved_summary(&mut self) {
+    /// Both first generation and regeneration need a configured provider.
+    pub(crate) fn request_story_summary(&mut self) {
         if self.configured() { self.retry_summary(); } else { self.open_summary_settings(); }
     }
 
+    pub(crate) fn activate_summary(&mut self) {
+        if let Some(story) = self.story.as_mut() {
+            if story.summary_unrequested() {
+                story.summary_open = true;
+                self.request_story_summary();
+            } else {
+                story.toggle_summary();
+            }
+        }
+    }
+
+    pub(super) fn start_automatic_summary(&mut self) {
+        if self.config.automatic && self.configured() && self.story.as_ref().is_some_and(|story| story.summary_unrequested()) {
+            self.start_summaries(false);
+        }
+    }
+
     pub(crate) fn retry_summary(&mut self) {
+        self.start_summaries(true);
+    }
+
+    fn start_summaries(&mut self, manual: bool) {
         let configured = self.configured();
         if let Some(story) = self.story.as_mut() {
             if !configured { story.stop_summaries(); return; }
@@ -243,7 +265,7 @@ impl App {
                 && story.restored_summary.as_ref().is_none_or(|saved| saved.discussion.is_none()))
                 .then(|| story.current_sources.clone());
             story.retry(configured);
-            self.bridge.request_summaries(self.source.clone(), request, article, sources);
+            self.bridge.request_summaries(self.source.clone(), request, article, sources, manual);
             if self.headless {
                 self.finish_story_now();
             }

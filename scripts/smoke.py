@@ -35,7 +35,8 @@ work=Path(tempfile.mkdtemp(prefix=f'hn-{provider}-live-'))
 app=TUI(work/'data',160,50,output=EVIDENCE)
 try:
     app.wait(lambda t:'points' in t,timeout=30);app.key('4');app.wait(lambda t:item['title'] in t)
-    started=time.monotonic();app.key('c')
+    app.key('c');app.wait(lambda t:'S summarize' in t)
+    started=time.monotonic();app.key('S')
     app.wait(lambda t:'✓ summary · Fast' in t or '! summary incomplete · M retry' in t or 'key rejected' in t,timeout=120)
     app.capture('fast-ready');assert '✓ summary · Fast' in app.text(),app.text()
     assert 'ARTICLE  Fast' in app.text() and 'DISCUSSION  Fast' in app.text()
@@ -59,7 +60,7 @@ try:
     print(f'PASS live Thorough upgrade in {time.monotonic()-started:.1f}s; old result remained readable',flush=True)
     # A revisit must reuse the completed snapshot, with no loading state.
     app.key('\x1b');app.key('c');assert '✓ summary · Thorough' in app.text();assert 'updating ·' not in app.text()
-    app.key('M');app.key(' ');app.key('\r');assert '✓ summary · Thorough' in app.text()
+    app.key('M');app.key('\r');assert '✓ summary · Thorough' in app.text()
     config=json.loads((work/'data/config/hn/summary.json').read_text());assert not config['automatic'];assert config['profile']=='thorough';assert not config['api_key'];assert not config['anthropic_api_key'];assert config['provider']=={'openrouter':'open_router','anthropic':'anthropic'}[provider]
     print('PASS source/back, retained result on revisit, Auto off, environment key not persisted',flush=True)
     app.key('M');app.key('\t\t');started=time.monotonic();app.key('\r')

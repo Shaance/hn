@@ -64,7 +64,7 @@ impl Default for Config {
             anthropic_api_key: String::new(),
             anthropic_environment_key: String::new(),
             api_key: String::new(),
-            automatic: true,
+            automatic: false,
             profile: Profile::Fast,
             environment_key: String::new(),
         }

@@ -30,17 +30,18 @@ fn apply_writes_the_config_the_terminal_app_reads_back() {
     assert!(!path.exists(), "opening the dialog writes nothing");
     settings.set_key("sk-or-v1-roundtrip");
     settings.set_profile(Profile::Thorough);
-    settings.toggle_automatic();
+    assert!(!settings.automatic());
+    settings.set_automatic(true);
     let applied = settings.apply().expect("the temp directory is writable");
     assert_eq!(applied.provider, Provider::OpenRouter);
     assert_eq!(applied.profile, Profile::Thorough);
-    assert!(!applied.automatic, "the switch was turned off");
+    assert!(applied.automatic, "On story open was selected");
 
     // The file is the reader's, and the terminal app reads it back unchanged.
     let reloaded = reader::load_config(&path).expect("the file it just wrote");
     assert_eq!(reloaded.api_key, "sk-or-v1-roundtrip");
     assert_eq!(reloaded.profile, Profile::Thorough);
-    assert!(!reloaded.automatic);
+    assert!(reloaded.automatic);
     assert_eq!(reloaded.key(), "sk-or-v1-roundtrip");
     assert_eq!(reloaded.provider, Provider::OpenRouter);
 

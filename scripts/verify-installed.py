@@ -32,7 +32,7 @@ def main():
         config.chmod(0o600)
         env = {"HOME": str(home), "NO_PROXY": "", "no_proxy": ""}
         env.update({name: "http://127.0.0.1:9" for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")})
-        for run, profile, automatic in [(1, "Thorough", "Off"), (2, "Fast", "On")]:
+        for run, profile, automatic in [(1, "Thorough", "On demand"), (2, "Fast", "On story open")]:
             app = TUI(data, command=[binary], env=env, cwd=home, output=output)
             try:
                 app.wait(lambda t: "1 Top" in t and "4 Saved" in t)
@@ -46,7 +46,7 @@ def main():
                     return next(line for line in rows if label in line)
                 assert "Anthropic" in field("Provider")
                 assert f"{profile} ·" in field("Model")
-                assert automatic in field("Automatic summaries")
+                assert automatic in field("Summarize")
                 assert "•" in field("Anthropic key") and key not in screen
                 app.capture(f"settings-{run}")
                 if run == 1:

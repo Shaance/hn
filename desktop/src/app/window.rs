@@ -166,7 +166,8 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> El {
     }
     // The dialogs are the last layer, so they sit over the toast and the split.
     if let Some(settings) = &s.settings {
-        settings.view(&k, t, accent, true, s.story.is_some(), &mut overlays);
+        let action = s.story.as_ref().map(|story| if story.summary_unrequested() { "Summarize" } else { "Regenerate summary" });
+        settings.view(&k, t, accent, true, action, &mut overlays);
     }
     if s.help {
         help::view(&k, t, accent, true, &mut overlays);

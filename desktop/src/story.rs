@@ -525,7 +525,11 @@ impl Story {
         }
     }
 
-    /// `S`: fold or unfold the summary card.
+    pub(crate) fn summary_unrequested(&self) -> bool {
+        matches!(self.article_summary, ArticleSummaryState::Unconfigured)
+            && matches!(self.summary, SummaryState::Unconfigured)
+    }
+
     pub fn toggle_summary(&mut self) {
         self.summary_open = !self.summary_open;
         if !self.summary_open {

@@ -19,6 +19,17 @@ async fn setup_cancel_save_and_rejected_key_repair_resume_same_story() {
     p.key(KeyCode::Enter);
     assert!(!p.settings_open());
     assert_eq!(p.active, Some(1));
+    assert!(
+        p.jobs.is_empty(),
+        "saving a key leaves generation on demand"
+    );
+    p.key(KeyCode::Char('M'));
+    p.key(KeyCode::Tab);
+    p.key(KeyCode::Char(' '));
+    p.key(KeyCode::Enter);
+    assert_eq!(p.config.profile, Profile::Thorough);
+    assert!(p.jobs.is_empty(), "selecting a model leaves the story idle");
+    p.key(KeyCode::Char('S'));
     assert_eq!(p.jobs.len(), 2);
     for changed_key in [false, true] {
         let attempt = match p.readings[&1].article.progress {

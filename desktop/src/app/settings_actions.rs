@@ -50,6 +50,7 @@ impl App {
         let Ok(config) = settings.apply() else {
             return;
         };
+        let start_automatic = config.automatic && (!self.config.automatic || !self.configured());
         self.config = config;
         self.settings = None;
         self.toast = Some(Notice {
@@ -68,6 +69,8 @@ impl App {
             } else {
                 self.refresh();
             }
+        } else if start_automatic {
+            self.start_automatic_summary();
         }
     }
 }

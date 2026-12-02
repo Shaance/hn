@@ -88,3 +88,34 @@ fn a_cancelled_dialog_writes_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn on_demand_button_summarizes_once_and_enabling_automatic_applies_to_an_idle_story() {
+    let dir = temp_dir("summary-mode");
+    let mut app = app(true, SavedView::in_memory());
+    app.config = Config { api_key: "fixture".into(), ..Config::default() };
+    app.open_story(crate::fixtures::item(0, 1));
+    let mut rt = rune::Runtime::new(app, view, (1180.0, 760.0), rune::Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0);
+    let [x, y, w, h] = rt.elements().iter().find(|e| e.role == "button" && e.label.as_deref() == Some("Summarize")).unwrap().rect;
+    rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    rt.frame(1.1);
+    let s = &mut rt.state;
+    assert!(s.story.as_ref().unwrap().summary.readable().is_some());
+    press(s, rune::Key::Text("S".into()));
+    assert!(!s.story.as_ref().unwrap().summary_open);
+
+    s.open_story(crate::fixtures::item(1, 2));
+    assert!(s.story.as_ref().unwrap().summary_unrequested());
+    let mut settings = Settings::open(&s.config, Some(dir.join("summary.json")), false);
+    settings.set_automatic(true);
+    s.settings = Some(settings);
+    s.apply_settings(false);
+    assert!(s.story.as_ref().unwrap().summary.readable().is_some());
+    s.open_story(crate::fixtures::item(2, 3));
+    assert!(s.story.as_ref().unwrap().summary.readable().is_some());
+    let Source::Fake(fake) = s.source.as_ref() else { unreachable!() };
+    assert_eq!((*fake.article_summary_requests.lock().unwrap(), *fake.summary_requests.lock().unwrap()), (3, 3));
+    std::fs::remove_dir_all(dir).unwrap();
+}

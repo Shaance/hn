@@ -937,14 +937,14 @@
                                             "bounds": [
                                               408.0,
                                               510.4,
-                                              153.3,
+                                              144.8,
                                               15.0
                                             ],
-                                            "name": "Show or hide the summary",
+                                            "name": "Summarize, show or hide",
                                             "role": "label"
                                           }
                                         ],
-                                        "key": "help-row-show-or-hide-the-summary",
+                                        "key": "help-row-summarize-show-or-hide",
                                         "role": "group"
                                       },
                                       {
@@ -10728,11 +10728,11 @@
       "focusable": false,
       "focused": false,
       "inert": false,
-      "key": "help-row-show-or-hide-the-summary",
+      "key": "help-row-summarize-show-or-hide",
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide",
       "radius": 0.0,
       "rect": [
         246.0,
@@ -10754,7 +10754,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary/#0",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide/#0",
       "radius": 0.0,
       "rect": [
         246.0,
@@ -10777,7 +10777,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary/#0/#0",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide/#0/#0",
       "radius": 0.0,
       "rect": [
         371.3,
@@ -10800,7 +10800,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary/#0/#0/key0",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide/#0/#0/key0",
       "radius": 2.0,
       "rect": [
         371.3,
@@ -10823,7 +10823,7 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary/#0/#0/key0/#0",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide/#0/#0/key0/#0",
       "radius": 0.0,
       "rect": [
         375.3,
@@ -10855,17 +10855,17 @@
       "layerOpacity": 1.0,
       "loopPhase": null,
       "opacity": 1.0,
-      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-show-or-hide-the-summary/#1",
+      "path": "kit-root/help-layer/help-dialog/body/#0/help-scroll/help-columns/help-column-0/help-group-summary/help-row-summarize-show-or-hide/#1",
       "radius": 0.0,
       "rect": [
         408.0,
         510.38,
-        153.27,
+        144.81,
         15.0
       ],
       "role": "text",
       "scale": 1.0,
-      "text": "Show or hide the summary",
+      "text": "Summarize, show or hide",
       "textStyle": {
         "family": "Inter",
         "italic": false,

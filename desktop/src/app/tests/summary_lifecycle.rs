@@ -479,8 +479,7 @@ fn clearing_a_parked_retry_preserves_both_previous_summaries() {
 fn automatic_off_keeps_captures_without_provider_calls_until_regenerated() {
     for headless in [false, true] {
         let mut s = app(headless, SavedView::in_memory());
-        s.config.api_key = "fixture".into();
-        s.config.automatic = false;
+        s.config = Config { api_key: "fixture".into(), ..Config::default() };
         let item = crate::fixtures::item(0, 1);
         s.open_story(item.clone());
         poll_until(&mut s, |s| !s.bridge.is_story_pending());
@@ -493,7 +492,7 @@ fn automatic_off_keeps_captures_without_provider_calls_until_regenerated() {
         poll_until(&mut s, |s| !s.story.as_ref().unwrap().refreshing_comments);
         let Source::Fake(fake) = s.source.as_ref() else { unreachable!() };
         assert_eq!((*fake.article_summary_requests.lock().unwrap(), *fake.summary_requests.lock().unwrap()), (0, 0));
-        s.retry_summary();
+        press(&mut s, rune::Key::Text("S".into()));
         poll_until(&mut s, |s| !s.bridge.is_story_pending());
         let story = s.story.as_ref().unwrap();
         assert!(matches!(story.article_summary, crate::story::ArticleSummaryState::Done(_)));
@@ -534,7 +533,7 @@ fn turning_automatic_off_skips_parked_capture_but_keeps_submitted_summary() {
     s.close_story();
     let dir = temp_dir("automatic-off-parked");
     let mut settings = Settings::open(&s.config, Some(dir.join("summary.json")), false);
-    settings.toggle_automatic();
+    settings.set_automatic(false);
     s.settings = Some(settings); s.apply_settings(false);
     assert!(s.settings.is_none() && !s.config.automatic);
     std::fs::remove_dir_all(dir).unwrap();

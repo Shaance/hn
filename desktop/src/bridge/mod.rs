@@ -141,7 +141,7 @@ impl Bridge {
 
     /// Re-run summaries on the current captures without replacing the discussion tree.
     pub fn request_summaries(&mut self, source: Arc<Source>, request: StoryRequest,
-        article: Option<(String, bool)>, sources: Option<Vec<CapturedSource>>) {
+        article: Option<(String, bool)>, sources: Option<Vec<CapturedSource>>, manual: bool) {
         let article_source = source.clone();
         let article_request = request.clone();
         self.article = Some(self.handle.spawn(async move {
@@ -149,7 +149,7 @@ impl Bridge {
                 Some(article) => summarize_article(&article_source, &article_request.config, &article_request.story, article).await,
                 None => {
                     let article = article_source.article(&article_request.story).await;
-                    ArticlePhase::Captured { source: article_source, request: article_request, article, manual: true }
+                    ArticlePhase::Captured { source: article_source, request: article_request, article, manual }
                 }
             }
         }));
@@ -158,7 +158,7 @@ impl Bridge {
                 Some(sources) => summarize_discussion(&source, &request.config, &request.story, sources).await,
                 None => {
                     let comments = source.thread(request.story.id).await.map_err(|e| e.to_string());
-                    StoryPhase::Captured { source, request, comments, manual: true }
+                    StoryPhase::Captured { source, request, comments, manual }
                 }
             }
         }));
@@ -423,7 +423,7 @@ mod tests {
 
     /// Poll for the three story surfaces, the way `App::poll` would.
     fn wait_for_story(bridge: &mut Bridge) -> Vec<StoryUpdate> {
-        wait_for_story_with_config(bridge, &Config::default())
+        wait_for_story_with_config(bridge, &Config { automatic: true, ..Config::default() })
     }
 
     fn wait_for_story_with_config(bridge: &mut Bridge, config: &Config) -> Vec<StoryUpdate> {
@@ -477,7 +477,7 @@ mod tests {
                 api_key: "old-key".into(), ..Config::default()
             }};
             let current = Config { provider, api_key: "new-key".into(), anthropic_api_key: "new-key".into(),
-                profile: Profile::Thorough, ..Config::default() };
+                profile: Profile::Thorough, automatic: true, ..Config::default() };
             let comments = crate::fixtures::comments();
             let sources = source.capture(&comments);
             let article_source = source.clone();
