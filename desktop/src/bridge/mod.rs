@@ -59,6 +59,9 @@ fn take_task<T>(task: &mut Option<JoinHandle<T>>, waker: Option<&TaskWaker>) -> 
     }
 }
 
+/// Work for one half of a story. Keep also preserves a capture already in flight.
+pub(crate) enum SectionWork<T> { Keep, Capture, Summarize(T) }
+
 enum ArticlePhase {
     Captured { source: Arc<Source>, request: StoryRequest, article: Result<(String, bool), String> },
     Summary { story_id: i32, summary: Result<Article, SummaryError>, header: Header, empty_capture: bool, partial: bool },
@@ -124,33 +127,34 @@ impl Bridge {
     pub fn request_story(&mut self, source: Arc<Source>, request: StoryRequest) {
         self.replies.cancel();
         self.refresh.cancel();
-        self.request_article(source.clone(), request.clone(), None);
-        self.request_discussion(source, request, None);
+        self.request_sections(source, request, SectionWork::Capture, SectionWork::Capture);
     }
 
-    pub fn request_article(&mut self, source: Arc<Source>, request: StoryRequest, article: Option<(String, bool)>) {
-        self.article = Some(self.handle.spawn(async move {
-            match article {
-                Some(article) => summarize_article(&source, &request.config, &request.story, article).await,
-                None => {
-                    let article = source.article(&request.story).await;
-                    ArticlePhase::Captured { source, request, article }
-                }
-            }
-        }));
-        if let Some(waker) = &self.waker { waker.wake_by_ref(); }
-    }
-
-    pub fn request_discussion(&mut self, source: Arc<Source>, request: StoryRequest, sources: Option<Vec<CapturedSource>>) {
-        self.story = Some(self.handle.spawn(async move {
-            match sources {
-                Some(sources) => summarize_discussion(&source, &request.config, &request.story, sources).await,
-                None => {
-                    let comments = source.thread(request.story.id).await.map_err(|e| e.to_string());
-                    StoryPhase::Captured { source, request, comments }
-                }
-            }
-        }));
+    pub(crate) fn request_sections(&mut self, source: Arc<Source>, request: StoryRequest,
+        article: SectionWork<(String, bool)>, discussion: SectionWork<Vec<CapturedSource>>) {
+        if matches!(article, SectionWork::Keep) && matches!(discussion, SectionWork::Keep) { return; }
+        let article_source = source.clone();
+        let article_request = request.clone();
+        match article {
+            SectionWork::Keep => {}
+            SectionWork::Capture => self.article = Some(self.handle.spawn(async move {
+                let article = article_source.article(&article_request.story).await;
+                ArticlePhase::Captured { source: article_source, request: article_request, article }
+            })),
+            SectionWork::Summarize(capture) => self.article = Some(self.handle.spawn(async move {
+                summarize_article(&article_source, &article_request.config, &article_request.story, capture).await
+            })),
+        }
+        match discussion {
+            SectionWork::Keep => {}
+            SectionWork::Capture => self.story = Some(self.handle.spawn(async move {
+                let comments = source.thread(request.story.id).await.map_err(|e| e.to_string());
+                StoryPhase::Captured { source, request, comments }
+            })),
+            SectionWork::Summarize(sources) => self.story = Some(self.handle.spawn(async move {
+                summarize_discussion(&source, &request.config, &request.story, sources).await
+            })),
+        }
         if let Some(waker) = &self.waker { waker.wake_by_ref(); }
     }
 

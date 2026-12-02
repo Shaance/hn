@@ -4,6 +4,7 @@ use super::{App, Arrival, Notice, Live};
 use std::sync::Arc;
 use hn_lib::HNCLIItem;
 use rune::Tx;
+use crate::bridge::SectionWork;
 use crate::story_io::{StoryRequest, StoryUpdate};
 use crate::story::{ArticleState, ArticleSummaryState, Story, SummaryRequest, SummaryState};
 use super::input::reveal_citation;
@@ -275,20 +276,21 @@ impl App {
             if discussion { story.summary = SummaryState::Generating { previous: None }; }
         }
         // Opening already started both captures. A first request can use each as it lands.
-        if article && (replace || !matches!(story.article, ArticleState::Loading)) {
-            let capture = match &story.article {
-                ArticleState::Ready { text, partial } if story.restored_summary.as_ref().is_none_or(|s| s.article_age.is_none()) =>
-                    Some((text.clone(), *partial)),
-                _ => None,
-            };
-            self.bridge.request_article(self.source.clone(), request.clone(), capture);
-        }
-        if discussion && (replace || story.discussion.is_some()) {
-            let sources = (matches!(story.discussion, Some(Ok(())))
-                && story.restored_summary.as_ref().is_none_or(|s| s.discussion.is_none()))
-                .then(|| story.current_sources.clone());
-            self.bridge.request_discussion(self.source.clone(), request, sources);
-        }
+        let article = match &story.article {
+            _ if !article => SectionWork::Keep,
+            ArticleState::Loading if !replace => SectionWork::Keep,
+            ArticleState::Ready { text, partial } if story.restored_summary.as_ref().is_none_or(|s| s.article_age.is_none()) =>
+                SectionWork::Summarize((text.clone(), *partial)),
+            _ => SectionWork::Capture,
+        };
+        let discussion = match &story.discussion {
+            _ if !discussion => SectionWork::Keep,
+            None if !replace => SectionWork::Keep,
+            Some(Ok(())) if story.restored_summary.as_ref().is_none_or(|s| s.discussion.is_none()) =>
+                SectionWork::Summarize(story.current_sources.clone()),
+            _ => SectionWork::Capture,
+        };
+        self.bridge.request_sections(self.source.clone(), request, article, discussion);
         if self.headless { self.finish_story_now(); }
     }
 
