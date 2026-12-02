@@ -384,7 +384,10 @@ impl Story {
     pub fn land_update(&mut self, update: StoryUpdate, store: Option<&mut SummaryStore>) -> bool {
         match update {
             StoryUpdate::Article { story_id, article, summary_skipped } if story_id == self.id() => {
-                if summary_skipped { self.stop_summary(true); }
+                if summary_skipped {
+                    self.summary_request = None;
+                    self.stop_summary(true);
+                }
                 self.article = match article {
                     Ok((text, partial)) => ArticleState::Ready { text, partial },
                     Err(message) => {
@@ -407,7 +410,10 @@ impl Story {
                 self.land_article_summary(summary);
             }
             StoryUpdate::Discussion { story_id, comments, summary_skipped } if story_id == self.id() => {
-                if summary_skipped { self.stop_summary(false); }
+                if summary_skipped {
+                    self.summary_request = None;
+                    self.stop_summary(false);
+                }
                 if matches!(self.discussion, Some(Ok(()))) {
                     // A newer comments refresh may have arrived before this initial capture.
                     if let Err(message) = comments && self.summary.is_generating() {

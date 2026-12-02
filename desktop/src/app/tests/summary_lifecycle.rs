@@ -536,10 +536,9 @@ fn turning_automatic_off_skips_parked_capture_but_keeps_submitted_summary() {
     settings.set_automatic(false);
     s.settings = Some(settings); s.apply_settings(false);
     assert!(s.settings.is_none() && !s.config.automatic);
-    std::fs::remove_dir_all(dir).unwrap();
     article_release.send(()).unwrap();
     summary_release.send(()).unwrap();
-    s.open_story(item);
+    s.open_story(item.clone());
     poll_until(&mut s, |s| !s.bridge.is_story_pending());
     let story = s.story.as_ref().unwrap();
     assert!(matches!(story.article, crate::story::ArticleState::Ready { .. }));
@@ -551,6 +550,18 @@ fn turning_automatic_off_skips_parked_capture_but_keeps_submitted_summary() {
     let elements = rt.elements();
     assert!(elements.iter().any(|e| e.key.as_deref() == Some("discussion-summary-heading")) && elements.iter().any(|e| e.key.as_deref() == Some("summary-text-0")));
     assert!(!elements.iter().any(|e| e.key.as_deref() == Some("article-summary-heading")));
+    rt.update(|s, _| {
+        s.close_story();
+        let mut settings = Settings::open(&s.config, Some(dir.join("summary.json")), false);
+        settings.set_automatic(true);
+        s.settings = Some(settings);
+        s.apply_settings(false);
+        s.open_story(item);
+        poll_until(s, |s| !s.bridge.is_story_pending());
+        let Source::Fake(fake) = s.source.as_ref() else { unreachable!() };
+        assert_eq!((*fake.article_summary_requests.lock().unwrap(), *fake.summary_requests.lock().unwrap()), (1, 1));
+    });
+    std::fs::remove_dir_all(dir).unwrap();
     rt.update(|s, _| { let story = s.story.as_mut().unwrap(); story.summary = SummaryState::Unconfigured; story.article_summary = crate::story::ArticleSummaryState::Done("Article result".into()); }); rt.frame(0.0);
     let elements = rt.elements();
     assert!(elements.iter().any(|e| e.key.as_deref() == Some("article-summary-heading")) && !elements.iter().any(|e| e.key.as_deref() == Some("discussion-summary-heading")));
