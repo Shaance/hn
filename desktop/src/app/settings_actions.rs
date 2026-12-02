@@ -65,7 +65,7 @@ impl App {
         }
         if refresh {
             if self.story.is_some() {
-                self.retry_summary();
+                if self.configured() { self.request_story_summary(); }
             } else {
                 self.refresh();
             }

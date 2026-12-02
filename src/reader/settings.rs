@@ -152,8 +152,9 @@ impl Reader {
             self.request(Request::Generate);
         } else if self.config.automatic {
             self.request(Request::Automatic);
+        } else {
+            self.start_queued();
         }
-        self.start_queued();
     }
     pub(super) fn render_settings(&self, frame: &mut Frame) {
         if let Some(settings) = &self.settings {

@@ -61,13 +61,23 @@ fn restart_requests_only_the_missing_half() {
     assert!(first.summary_store.as_ref().unwrap().load_discussion(item.id).is_some());
     drop(first);
 
-    let mut restarted = disk_app(&dir);
-    restarted.open_story(item);
-    assert_eq!(request_counts(&restarted), (1, 0));
-    let story = restarted.story.as_ref().unwrap();
-    assert!(matches!(story.article_summary, crate::story::ArticleSummaryState::Done(_)));
-    assert!(matches!(story.summary, crate::story::SummaryState::Done(_)));
-    assert!(story.restored_summary.is_some(), "the restored discussion remains visible");
+    for enable_after_open in [true, false] {
+        let mut restarted = disk_app(&dir);
+        restarted.config.automatic = !enable_after_open;
+        restarted.open_story(item.clone());
+        if enable_after_open {
+            assert_eq!(request_counts(&restarted), (0, 0));
+            let mut settings = Settings::open(&restarted.config, Some(dir.join("settings.json")), false);
+            settings.set_automatic(true);
+            restarted.settings = Some(settings);
+            restarted.apply_settings(false);
+        }
+        assert_eq!(request_counts(&restarted), (1, 0));
+        let story = restarted.story.as_ref().unwrap();
+        assert!(story.article_summary.readable().is_some() && story.summary.readable().is_some());
+        assert!(story.restored_summary.is_some(), "the restored discussion remains visible");
+        std::fs::remove_file(dir.join(format!("{}.article.json", item.id))).unwrap();
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 

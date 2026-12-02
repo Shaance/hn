@@ -293,12 +293,16 @@ impl LinkChooser {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SummaryRequest { Automatic, OnDemand, Regenerate }
+
 /// One open story: the split's left pane and the inspector's two cards.
 pub struct Story {
     pub story: HNCLIItem,
     pub article: ArticleState,
     pub article_summary: ArticleSummaryState,
     pub summary: SummaryState,
+    pub(crate) summary_request: Option<SummaryRequest>,
     pub(crate) restored_summary: Option<RestoredSummary>,
     /// The discussion: the tree, the fold set, the cursor, the re-root and focus mode.
     pub thread: Thread,
@@ -328,6 +332,7 @@ impl Story {
             story,
             article: ArticleState::Loading,
             article_summary: if configured { ArticleSummaryState::Generating { previous: None } } else { ArticleSummaryState::Unconfigured },
+            summary_request: configured.then_some(SummaryRequest::Automatic),
             restored_summary: None,
             summary: if configured {
                 SummaryState::Generating {

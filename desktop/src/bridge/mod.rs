@@ -60,7 +60,7 @@ fn take_task<T>(task: &mut Option<JoinHandle<T>>, waker: Option<&TaskWaker>) -> 
 }
 
 enum ArticlePhase {
-    Captured { source: Arc<Source>, request: StoryRequest, article: Result<(String, bool), String>, manual: bool },
+    Captured { source: Arc<Source>, request: StoryRequest, article: Result<(String, bool), String> },
     Summary { story_id: i32, summary: Result<Article, SummaryError>, header: Header, empty_capture: bool, partial: bool },
 }
 
@@ -69,7 +69,6 @@ enum StoryPhase {
         source: Arc<Source>,
         request: StoryRequest,
         comments: Result<CapturedComments, String>,
-        manual: bool,
     },
     Summary { story_id: i32, summary: Result<(Discussion, Vec<CapturedSource>), SummaryError>, header: Header, coverage: String },
 }
@@ -125,29 +124,30 @@ impl Bridge {
     pub fn request_story(&mut self, source: Arc<Source>, request: StoryRequest) {
         self.replies.cancel();
         self.refresh.cancel();
-        self.request_summaries(source, request, None, None, false);
+        self.request_article(source.clone(), request.clone(), None);
+        self.request_discussion(source, request, None);
     }
 
-    /// Re-run summaries on the current captures without replacing the discussion tree.
-    pub fn request_summaries(&mut self, source: Arc<Source>, request: StoryRequest,
-        article: Option<(String, bool)>, sources: Option<Vec<CapturedSource>>, manual: bool) {
-        let article_source = source.clone();
-        let article_request = request.clone();
+    pub fn request_article(&mut self, source: Arc<Source>, request: StoryRequest, article: Option<(String, bool)>) {
         self.article = Some(self.handle.spawn(async move {
             match article {
-                Some(article) => summarize_article(&article_source, &article_request.config, &article_request.story, article).await,
+                Some(article) => summarize_article(&source, &request.config, &request.story, article).await,
                 None => {
-                    let article = article_source.article(&article_request.story).await;
-                    ArticlePhase::Captured { source: article_source, request: article_request, article, manual }
+                    let article = source.article(&request.story).await;
+                    ArticlePhase::Captured { source, request, article }
                 }
             }
         }));
+        if let Some(waker) = &self.waker { waker.wake_by_ref(); }
+    }
+
+    pub fn request_discussion(&mut self, source: Arc<Source>, request: StoryRequest, sources: Option<Vec<CapturedSource>>) {
         self.story = Some(self.handle.spawn(async move {
             match sources {
                 Some(sources) => summarize_discussion(&source, &request.config, &request.story, sources).await,
                 None => {
                     let comments = source.thread(request.story.id).await.map_err(|e| e.to_string());
-                    StoryPhase::Captured { source, request, comments, manual }
+                    StoryPhase::Captured { source, request, comments }
                 }
             }
         }));
@@ -180,10 +180,10 @@ impl Bridge {
 
     /// Take a ready story result. Start deferred summaries with settings current at dispatch;
     /// article extraction never holds up the discussion.
-    pub fn take_story(&mut self, config: &Config, summarize_article: bool, summarize_discussion: bool) -> Option<StoryUpdate> {
+    pub fn take_story(&mut self, config: &Config, manual: bool, summarize_article: bool, summarize_discussion: bool) -> Option<StoryUpdate> {
         if let Some(phase) = take_task(&mut self.article, self.waker.as_ref()) {
             return Some(match phase {
-                ArticlePhase::Captured { source, request, article, manual } => {
+                ArticlePhase::Captured { source, request, article } => {
                     let story_id = request.story.id;
                     if let Ok(captured) = &article && should_summarize(config, &source, manual, summarize_article) {
                         let captured = captured.clone();
@@ -198,7 +198,7 @@ impl Bridge {
             });
         }
         match take_task(&mut self.story, self.waker.as_ref())? {
-            StoryPhase::Captured { source, request, comments, manual } => {
+            StoryPhase::Captured { source, request, comments } => {
                 let story_id = request.story.id;
                 if let Ok(captured) = &comments && should_summarize(config, &source, manual, summarize_discussion) {
                     let sources = captured.sources.clone();
@@ -418,7 +418,7 @@ mod tests {
     fn wait_for_story_with_config(bridge: &mut Bridge, config: &Config) -> Vec<StoryUpdate> {
         let mut updates = Vec::new();
         for _ in 0..600 {
-            while let Some(update) = bridge.take_story(config, true, true) {
+            while let Some(update) = bridge.take_story(config, false, true, true) {
                 updates.push(update);
             }
             if updates.len() == 4 {
@@ -472,11 +472,11 @@ mod tests {
             let article_source = source.clone();
             let article_request = request.clone();
             bridge.article = Some(bridge.handle.spawn(async move { ArticlePhase::Captured {
-                source: article_source, request: article_request, article: Ok(("captured article".into(), false)), manual: false,
+                source: article_source, request: article_request, article: Ok(("captured article".into(), false)),
             }}));
             let discussion_source = source.clone();
             bridge.story = Some(bridge.handle.spawn(async move { StoryPhase::Captured {
-                source: discussion_source, request, comments: Ok(CapturedComments { comments, sources }), manual: false,
+                source: discussion_source, request, comments: Ok(CapturedComments { comments, sources }),
             }}));
             bridge.park_story(1);
             bridge.resume_story(1);
@@ -511,10 +511,10 @@ mod tests {
         });
         bridge.request_story(Arc::new(Source::Fake(fake)), story_request(0, 1));
         wakes.recv_timeout(Duration::from_secs(2)).expect("request schedules registration poll");
-        assert!(bridge.take_story(&Config::default(), true, true).is_none());
+        assert!(bridge.take_story(&Config::default(), false, true, true).is_none());
         gate.add_permits(1);
         wakes.recv_timeout(Duration::from_secs(2)).expect("completed task wakes the UI");
-        assert!(matches!(bridge.take_story(&Config::default(), true, true), Some(StoryUpdate::Article { story_id: 1, .. })));
+        assert!(matches!(bridge.take_story(&Config::default(), false, true, true), Some(StoryUpdate::Article { story_id: 1, .. })));
         bridge.cancel_story();
     }
 
@@ -571,7 +571,7 @@ mod tests {
         );
         let landed = wait_for_story(&mut bridge);
         assert!(landed.iter().all(|update| update_id(update) == crate::fixtures::STORY_ID));
-        assert!(bridge.take_story(&Config::default(), true, true).is_none(), "each answer lands once");
+        assert!(bridge.take_story(&Config::default(), false, true, true).is_none(), "each answer lands once");
     }
 
     #[test]
@@ -584,7 +584,7 @@ mod tests {
         );
         bridge.cancel_story();
         std::thread::sleep(Duration::from_millis(120));
-        assert!(bridge.take_story(&Config::default(), true, true).is_none());
+        assert!(bridge.take_story(&Config::default(), false, true, true).is_none());
         assert!(!bridge.is_story_pending());
     }
 
@@ -609,7 +609,7 @@ mod tests {
         bridge.request_story(source, story_request(crate::fixtures::STORY_INDEX, 2));
         let landed = wait_for_story(&mut bridge);
         assert!(landed.iter().all(|update| update_id(update) == 2));
-        assert!(bridge.take_story(&Config::default(), true, true).is_none());
+        assert!(bridge.take_story(&Config::default(), false, true, true).is_none());
     }
 
     #[test]

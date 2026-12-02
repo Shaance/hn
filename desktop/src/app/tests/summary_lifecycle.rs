@@ -557,6 +557,40 @@ fn turning_automatic_off_skips_parked_capture_but_keeps_submitted_summary() {
 }
 
 #[test]
+fn first_request_reuses_pending_capture_after_click_or_reopen_with_automatic_enabled() {
+    use std::sync::Mutex;
+    use tokio::sync::oneshot;
+    for reopen in [false, true] {
+        let (release, gate) = oneshot::channel();
+        let gate = Mutex::new(Some(gate));
+        let mut fake = crate::service::fake::FakeService::fixture();
+        fake.article = Arc::new(move |_| {
+            let gate = gate.lock().unwrap().take().expect("article must only be fetched once");
+            Box::pin(async move { gate.await.unwrap(); Ok(("captured".into(), false)) })
+        });
+        let mut s = app(false, SavedView::in_memory());
+        s.source = Arc::new(Source::Fake(fake));
+        s.config = Config { api_key: "fixture".into(), ..Config::default() };
+        let item = crate::fixtures::item(0, 1);
+        s.open_story(item.clone());
+        poll_until(&mut s, |s| s.story.as_ref().unwrap().discussion.is_some());
+        if reopen {
+            s.close_story();
+            s.config.automatic = true;
+            s.open_story(item);
+        } else {
+            press(&mut s, rune::Key::Text("S".into()));
+        }
+        release.send(()).unwrap();
+        poll_until(&mut s, |s| !s.bridge.is_story_pending());
+        let story = s.story.as_ref().unwrap();
+        assert!(story.article_summary.readable().is_some() && story.summary.readable().is_some());
+        let Source::Fake(fake) = s.source.as_ref() else { unreachable!() };
+        assert_eq!((*fake.article_summary_requests.lock().unwrap(), *fake.summary_requests.lock().unwrap()), (1, 1));
+    }
+}
+
+#[test]
 fn manual_regeneration_while_capture_is_pending_works_with_automatic_off() {
     use std::sync::{Mutex, atomic::{AtomicUsize, Ordering}};
     use tokio::sync::oneshot;
