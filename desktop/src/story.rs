@@ -702,20 +702,13 @@ impl Story {
     }
 
     /// Start a replacement while keeping both readable summaries and their citations.
-    pub fn retry(&mut self, configured: bool) {
+    pub fn retry(&mut self) {
         let mut previous = self.summary.take_displayed();
         if let Some(source) = previous.as_mut().and_then(DisplayedSummary::source_mut) { source.staged = None; }
-        let previous = previous.map(Box::new);
-        let article_previous = self.article_summary.readable().map(str::to_owned);
-        self.summary = if configured {
-            SummaryState::Generating {
-                previous,
-            }
-        } else {
-            SummaryState::Unconfigured
+        self.summary = SummaryState::Generating { previous: previous.map(Box::new) };
+        self.article_summary = ArticleSummaryState::Generating {
+            previous: self.article_summary.readable().map(str::to_owned),
         };
-        self.article_summary = if configured { ArticleSummaryState::Generating { previous: article_previous } }
-            else { ArticleSummaryState::Unconfigured };
     }
 
     pub fn land_refresh(&mut self, result: CommentsRefreshed) {
@@ -866,7 +859,7 @@ mod tests {
     fn a_failed_summary_keeps_the_old_one_readable() {
         let mut failed = story();
         land(&mut failed, Ok(discussion()), |_, _, _| {});
-        failed.retry(true);
+        failed.retry();
         assert!(failed.summary.is_generating());
         assert!(failed.summary.readable().is_some(), "a retry keeps the card readable");
         land(&mut failed, Err(SummaryError::new(
@@ -904,7 +897,7 @@ mod tests {
         story.next_citation();
         assert!(story.open_source());
         let original = story.source().unwrap().captured().text.clone();
-        story.retry(true);
+        story.retry();
         let mut sources = fixtures::sources();
         sources.iter_mut().find(|source| source.id == 901).unwrap().text = "replacement capture".into();
         let mut replacement = discussion();
@@ -926,7 +919,7 @@ mod tests {
             land(&mut story, Ok(discussion()), |_, _, _| {});
             story.next_citation();
             assert!(story.open_source());
-            story.retry(true);
+            story.retry();
             let mut replacement = discussion();
             match replacement_kind {
                 0 => replacement.points[0].sources.reverse(),
@@ -949,7 +942,7 @@ mod tests {
         let mut story = story();
         land(&mut story, Ok(discussion()), |_, _, _| {});
         story.next_citation();
-        story.retry(true);
+        story.retry();
         let mut replacement = discussion();
         for point in &mut replacement.points { point.sources.clear(); }
         assert!(story.land_update(StoryUpdate::Summary { story_id: 2, summary: Ok((replacement, fixtures::sources())), header: Header::new(2, Default::default(), Default::default()), coverage: String::new() }, None));
@@ -962,7 +955,7 @@ mod tests {
     fn failed_article_replacement_keeps_its_previous_synopsis() {
         let mut story = story();
         land(&mut story, Ok(discussion()), |_, _, _| {});
-        story.retry(true);
+        story.retry();
         assert_eq!(story.article_summary.readable(), Some("Article overview."));
         story.land_update(StoryUpdate::ArticleSummary {
             story_id: 2, summary: Err(SummaryError::new("Provider unavailable", false)),

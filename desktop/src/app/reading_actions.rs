@@ -264,7 +264,7 @@ impl App {
             let sources = (matches!(story.discussion, Some(Ok(())))
                 && story.restored_summary.as_ref().is_none_or(|saved| saved.discussion.is_none()))
                 .then(|| story.current_sources.clone());
-            story.retry(configured);
+            story.retry();
             self.bridge.request_summaries(self.source.clone(), request, article, sources, manual);
             if self.headless {
                 self.finish_story_now();

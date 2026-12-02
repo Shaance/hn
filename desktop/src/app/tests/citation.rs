@@ -427,7 +427,7 @@ fn returning_to_a_replacement_without_citations_restores_summary_focus() {
     scene_story(&mut s);
     s.open_citation(0);
     let story = s.story.as_mut().unwrap();
-    story.retry(true);
+    story.retry();
     let mut replacement = crate::fixtures::summary();
     for point in &mut replacement.points { point.sources.clear(); }
     story.land_update(StoryUpdate::Summary {

@@ -144,16 +144,14 @@ impl Reader {
                 }
             }
         }
-        if retry || refresh || self.config.automatic || apply_model {
-            self.request(if retry {
-                Request::Retry
-            } else if refresh {
-                Request::Refresh
-            } else if apply_model {
-                Request::Generate
-            } else {
-                Request::Automatic
-            });
+        if retry {
+            self.request(Request::Retry);
+        } else if refresh {
+            self.request(Request::Refresh);
+        } else if apply_model {
+            self.request(Request::Generate);
+        } else if self.config.automatic {
+            self.request(Request::Automatic);
         }
         self.start_queued();
     }

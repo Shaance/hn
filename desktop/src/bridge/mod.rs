@@ -125,18 +125,7 @@ impl Bridge {
     pub fn request_story(&mut self, source: Arc<Source>, request: StoryRequest) {
         self.replies.cancel();
         self.refresh.cancel();
-        let article_source = source.clone();
-        let article_request = request.clone();
-        self.article = Some(self.handle.spawn(async move {
-            let article = article_source.article(&article_request.story).await;
-            ArticlePhase::Captured { source: article_source, request: article_request, article, manual: false }
-        }));
-        self.story = Some(self.handle.spawn(async move {
-            let comments = source.thread(request.story.id).await.map_err(|e| e.to_string());
-            StoryPhase::Captured { source, request, comments, manual: false }
-        }));
-        // Input dispatch may run after the frame's poll; schedule one to register these tasks.
-        if let Some(waker) = &self.waker { waker.wake_by_ref(); }
+        self.request_summaries(source, request, None, None, false);
     }
 
     /// Re-run summaries on the current captures without replacing the discussion tree.

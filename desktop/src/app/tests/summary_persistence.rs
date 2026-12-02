@@ -118,7 +118,7 @@ fn saved_line_tracks_the_half_still_displayed_after_a_partial_regeneration() {
         let mut app = app(true, SavedView::in_memory());
         app.summary_store = Some(store);
         app.open_story(crate::fixtures::item(crate::fixtures::STORY_INDEX, crate::fixtures::STORY_ID));
-        app.story.as_mut().unwrap().retry(true);
+        app.story.as_mut().unwrap().retry();
         let update = |article: bool, success: bool| {
             let header = Header::new(crate::fixtures::STORY_ID, Default::default(), Default::default());
             if article {
@@ -150,7 +150,7 @@ fn saved_line_tracks_the_half_still_displayed_after_a_partial_regeneration() {
         rt.frame(0.0);
         assert!(rt.elements().iter().any(|element| element.key.as_deref() == Some("summary-saved") && !element.exiting));
         rt.update(|app, _| {
-            app.story.as_mut().unwrap().retry(true);
+            app.story.as_mut().unwrap().retry();
             assert!(app.land_story_update(update(!article_first, true)));
         });
         rt.frame(0.0);
@@ -372,7 +372,7 @@ fn regenerate_link_is_withheld_while_generating_and_opens_settings_without_a_key
         let mut app = app(case != "no-key", SavedView::in_memory());
         super::super::scenes::scene_summary_saved(&mut app);
         if case != "no-key" {
-            app.story.as_mut().unwrap().retry(true);
+            app.story.as_mut().unwrap().retry();
             let header = Header::new(crate::fixtures::STORY_ID, Default::default(), Default::default());
             if case == "article-generating" {
                 assert!(app.land_story_update(StoryUpdate::Summary {
@@ -451,7 +451,7 @@ fn saved_marker_tracks_the_displayed_discussion_while_replacement_is_staged() {
         s.open_citation(0);
         assert!(s.story.as_ref().unwrap().source().is_some());
         let old = s.story.as_ref().unwrap().summary.readable().unwrap().overview.clone();
-        s.story.as_mut().unwrap().retry(true);
+        s.story.as_mut().unwrap().retry();
         let story_id = crate::fixtures::STORY_ID;
         if replace_article {
             assert!(s.land_story_update(StoryUpdate::ArticleSummary {
