@@ -1099,3 +1099,24 @@ fn wide_feed_leaves_a_clear_row_under_the_sky_and_padding_before_the_rule() {
         assert_eq!(frame.buffer[(x, y + 1)].symbol(), " ");
     }
 }
+
+#[test]
+fn snapshot_feed_omits_both_settings_shortcuts() {
+    let mut app = feed();
+    app.snapshot = Some(std::sync::Arc::new(
+        serde_json::from_str(include_str!("../../preview/fixtures/snapshot.json")).unwrap(),
+    ));
+    let mut terminal = Terminal::new(TestBackend::new(180, 42)).unwrap();
+    let frame = terminal
+        .draw(|f| {
+            f.render_widget(
+                super::widgets::render_stories_status(f.area(), &app, 0),
+                f.area(),
+            );
+            super::widgets::render_feed_help(f, app.theme(), None, None, app.snapshot.is_some());
+        })
+        .unwrap();
+    let text = buffer_text(frame.buffer);
+    assert!(text.contains("STORIES") && text.contains("discussion"));
+    assert!(!text.contains("settings") && !text.contains("summaries"));
+}

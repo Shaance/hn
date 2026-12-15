@@ -218,12 +218,11 @@ pub(crate) fn render_feed_help(
         ("s", "Save/unsave"),
         ("r", "Refresh/retry"),
         ("w", "Toggle preview"),
-        (",", "Reader settings"),
     ]);
     if snapshot {
         stories.retain(|(key, _)| !matches!(*key, "n/p/→/←" | "n/p" | "PgUp" | "Space/PgDn" | "r"));
     } else {
-        stories.push(("M", "Summary settings"));
+        stories.extend([(",", "Reader settings"), ("M", "Summary settings")]);
     }
     render_key_groups(
         f,
@@ -401,9 +400,9 @@ pub fn render_stories_status(area: Rect, app: &App, _tick: usize) -> Paragraph<'
         hints.push(("w", "preview"));
     }
     if app.snapshot.is_none() {
-        hints.push(("M", "summaries"));
+        hints.extend([("M", "summaries"), (",", "settings")]);
     }
-    hints.extend([(",", "settings"), ("c", "discussion"), ("q", "quit")]);
+    hints.extend([("c", "discussion"), ("q", "quit")]);
     let line = hint_line(
         theme,
         &hints,
