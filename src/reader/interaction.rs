@@ -81,6 +81,15 @@ impl Reader {
                 }
                 self.report_save(saved);
             }
+            KeyCode::Char(c @ '1'..='9') if reading.shown && reading.source.is_none() => {
+                let n = (c as u8 - b'1') as usize;
+                if let Some(&id) = reading.citations().get(n) {
+                    reading.citation = n;
+                    reading.citation_focus = true;
+                    reading.reveal_citation = true;
+                    reading.source = Some(SourceView::new(id));
+                }
+            }
             KeyCode::Tab | KeyCode::BackTab => {
                 let citations = reading.citations();
                 let count = citations.len();
@@ -136,6 +145,13 @@ impl Reader {
 }
 
 impl Reader {
+    pub(crate) fn focus_comments(&mut self) {
+        if let Some(reading) = self.active.and_then(|id| self.readings.get_mut(&id)) {
+            reading.citation_focus = false;
+            reading.reveal_citation = false;
+            reading.moved = true;
+        }
+    }
     pub fn comments_moved(&mut self) {
         if let Some(reading) = self.active.and_then(|id| self.readings.get_mut(&id)) {
             reading.moved = true;

@@ -6,8 +6,8 @@
 
 | | Mac app | Terminal app |
 |---|---|---|
-| **Get it** | [Download HN for macOS](https://github.com/Shaance/hn/releases/download/desktop-v1.3.0/HN-desktop-v1.3.0-macos-arm64.zip): Apple Silicon, macOS 13+, signed and notarized | `brew install shaance/tap/hn`, `cargo install hn-reader --locked`, or [download hn 0.4.0](https://github.com/Shaance/hn/releases/tag/tui-v0.4.0) for macOS or Linux |
-| **The article** | The story's live page, beside the discussion | Opens in a Ghostty or Rex pane, or your browser |
+| **Get it** | [Download HN for macOS](https://github.com/Shaance/hn/releases/download/desktop-v1.3.0/HN-desktop-v1.3.0-macos-arm64.zip): Apple Silicon, macOS 13+, signed and notarized | `brew install shaance/tap/hn`, `cargo install hn-reader --locked`, or [download hn 0.5.0](https://github.com/Shaance/hn/releases/tag/tui-v0.5.0) for macOS or Linux |
+| **The article** | The story's live page, beside the discussion | Embedded in Ghostty, in a Rex pane or in your browser |
 | **More** | [desktop/README.md](desktop/README.md) | [Terminal app](#terminal-app), below |
 
 ## The Mac app
@@ -32,9 +32,11 @@
 
 Read stories and comment threads in your terminal. Save stories for later, keep your place in a discussion, and optionally generate article and discussion summaries through OpenRouter or Anthropic.
 
-On macOS with Ghostty or Rex, you can open the original article in a companion browser pane beside the discussion. Other setups open it in your default browser.
+![Browsing discussion previews, saving a story, expanding a reply and returning to Saved](docs/screenshots/demo.gif)
 
-![Opening a story with its summary, focusing a citation, browsing the cited comment's replies, then expanding, folding and instantly reopening a thread](docs/screenshots/demo.gif)
+A wide feed shows the first few comments beside the stories. Move down the list to skim discussions without opening stories or requesting summaries. Press `w` to give the list the full width.
+
+In Ghostty on macOS you can read the original web page and the discussion in one terminal window. See [article setup](#optional-companion-article-pane).
 
 ## Run it
 
@@ -45,7 +47,7 @@ brew install shaance/tap/hn
 hn
 ```
 
-Or download the archive for your system from the [hn 0.4.0 release](https://github.com/Shaance/hn/releases/tag/tui-v0.4.0): macOS 13+ on Apple Silicon or Intel (signed and notarized; the first launch checks the notarization online), or Linux x86-64 and ARM64 (glibc 2.35+ and OpenSSL 3). Check it with `shasum -a 256 -c hn-*.sha256`, extract it, and put `hn` on your PATH.
+Or download the archive for your system from the [hn 0.5.0 release](https://github.com/Shaance/hn/releases/tag/tui-v0.5.0): macOS 13+ on Apple Silicon or Intel (signed and notarized; the first launch checks the notarization online), or Linux x86-64 and ARM64 (glibc 2.35+ and OpenSSL 3). Check it with `shasum -a 256 -c hn-*.sha256`, extract it, and put `hn` on your PATH.
 
 To build it from source with Rust and Cargo (the crate is `hn-reader`; the command is still `hn`):
 
@@ -82,11 +84,13 @@ Set `HN_REDUCED_MOTION=1` to disable visual animations; ANSI and monochrome pale
 
 Use `j/k` or the arrow keys to select a story. Press `1`, `2`, or `3` for Top, New, or Best; `4` opens Saved. Use `n/p` to change pages — or press `j` past the last story to continue on the next page's first story, and `k` at the top to go back to the last story of the previous page (further `j/k` wait while the page loads).
 
-Press `o` or Enter to open the discussion and its article. Press `c` to read the discussion without opening a new article pane. If a companion pane is already open, it follows the selected story. `O` always opens the story in your default browser.
+Press Enter to read a story, `c` for the discussion alone or `O` for your default browser. In Ghostty, Enter keeps the discussion in focus. Press `o` to move to the article and Esc to return. In a narrow window the two views take turns using the whole screen.
+
+Press `,` to choose the launch feed (Top by default), what Enter opens, the discussion preview, row spacing and the animated sky. Enter saves these choices and Esc cancels. Use `M` for summary settings.
 
 In a discussion, `j/k` moves between comments. Enter expands or collapses replies, `[/]` skips between sibling threads, and `u` returns to the parent. Folding keeps replies in memory, so reopening restores nested expansions immediately. Press `r` to refresh the comments, including every reply you have loaded. Page Up/Down scrolls through long comments without changing the selection. Original post text appears above the replies, with paragraphs and indented code preserved. Press `L` to choose a link from the post or selected comment.
 
-Return to the feed with Esc; if a companion article pane is open, hn closes it (only the tab hn created — your own tabs in that pane stay open; if it was the last tab, the whole pane closes). Reopening the discussion during the same run restores loaded replies, selection, and scroll position. Press `?` for help.
+Press Esc to return to the feed. During the same run, reopening a discussion restores loaded replies, selection and scroll position. When you quit, hn saves each feed's page and selection. Press `?` for help. The reader handles mouse clicks and scrolling. To select text, use your terminal’s selection modifier while dragging (usually Shift).
 
 ### Save for later
 
@@ -106,7 +110,7 @@ The installed binary does not read `.env.local`. That file is only used by the [
 
 Summaries send extracted article text and sampled comment excerpts directly to the selected provider using your API credits. No separate summary service is required. Changing provider preserves completed summaries and applies to new requests; there is no automatic fallback to the other provider.
 
-Summaries default to **On demand** in the CLI and desktop app. Press `S` in an open story to summarize it. For automatic summaries, press `M`, select **Summarize**, choose **On story open**, and apply. Both apps use the same saved preference. Existing settings keep their saved mode.
+Summaries default to **On demand** in the CLI and desktop app. Press `S` in an open story to summarize it. For automatic summaries, press `M`, select **Summarize**, choose **On story open**, and apply. Both apps use the same saved preference. Upgrading from 0.4.0 preserves your saved mode, including automatic summaries saved by the old default. To avoid automatic charges, press `M` in the feed before opening a story and choose **On demand**.
 
 ### Fast and Thorough
 
@@ -137,17 +141,17 @@ On startup, hn deletes saved summary halves older than 30 days. Reading position
 
 ## Optional companion article pane
 
-The companion pane supports macOS with Ghostty or Rex and terminal-browser v0.16.4. The hn terminal must be at least 110 columns wide when opening a new pane. The installer copies the browser into your user data directory and adds a launcher under `~/.local/bin`. The pane-specific Cmd+W binding applies only to Ghostty. [Companion setup instructions](scripts/ghostty/README.md)
+Install [terminal-browser v0.16.4](scripts/ghostty/README.md) on macOS. The installer adds a launcher under `~/.local/bin`. Run `terminal-browser --version` in the same shell as `hn` to check it.
+
+In a truecolour Ghostty window, hn embeds the page at 112 columns by 24 rows or larger. Press `w` to zoom the focused pane. From 60 to 111 columns at the same height, press `o` for a full-screen article. Resizing or returning from the feed to the same story keeps the page and its scroll position. Opening another story releases the previous page.
+
+With the page focused, `j/k` or the arrows scroll, `[` and `]` go back and forward, and Esc returns to comments. If the page fails, press `r` in the article pane to retry or `O` to open externally. You can continue reading comments while it loads.
+
+Rex and Ghostty without inline rendering use the companion split when supported at 110 columns or more. Other terminals open the default browser. The optional Cmd+W binding is for separate Ghostty splits only.
 
 To upgrade from v0.13.4, rerun the installer with the v0.16.4 download. It replaces the hn-generated launcher. You can then remove the old v0.13.4 directory manually.
 
 Every successful install turns off terminal-browser usage telemetry. To turn it back on, run `terminal-browser config set telemetry.usage on`.
-
-Press `o` to open the article beside the discussion. For the same story, `o` focuses the existing browser tab and preserves its scroll position and any page you followed within that tab. Opening a different story replaces hn's article tab. If your own tabs keep the companion open after Esc, the next `o` opens a new article tab there.
-
-In Ghostty, the one-time Cmd+W binding closes the companion without a terminal confirmation or a “Process exited” screen. Press `o` to reopen it.
-
-Other terminals, narrower initial windows, or a missing terminal-browser executable use the default browser. If you expected a split pane, run `command -v terminal-browser` and `terminal-browser --version` in the same shell as `hn`. The version should be v0.16.4. If the companion fails to launch, `O` opens the story externally.
 
 ## Keyboard reference
 
@@ -165,15 +169,18 @@ Keys are case-sensitive: `s` saves a story, `S` controls its summary; `o` opens 
 | `←` / `→` | Column / page on wide terminals, column in wide Saved, previous / next page on narrow terminals |
 | `1` / `2` / `3` | Top / New / Best stories |
 | `4` | Saved stories |
+| `Tab` / `Shift-Tab` | Next / previous feed |
+| `w` | Toggle discussion preview from 106 columns |
+| `,` / `M` | Reader / summary settings |
 | `s` | Save or unsave selected story |
-| `Enter` / `o` | Open discussion and article |
+| `Enter` / `o` | Read the story / focus the article |
 | `O` | Open story in default browser |
 | `c` | Open discussion |
 | `r` | Refresh current page; reload saved file in Saved |
 | `?` | Toggle help |
 | `q` | Quit |
 
-At 160 columns and above, stories fill the left column first, then the right. Both columns scroll together. At the outside edge of a paged feed, `→` opens the first story of the next page and `←` opens the last story of the previous page.
+At 160 columns (106 with the preview hidden) and above, stories fill the left column first, then the right. Both columns scroll together. At the outside edge of a paged feed, `→` opens the first story of the next page and `←` opens the last story of the previous page.
 
 ### Discussion and summary
 
@@ -188,11 +195,12 @@ At 160 columns and above, stories fill the left column first, then the right. Bo
 | `Enter` / `l` / `→` | Expand or collapse replies |
 | `h` | Fold the selected comment's replies |
 | `c` | Collapse current thread |
-| `o` | Open or focus article companion |
+| `o` / `w` | Focus article / zoom the focused pane in Ghostty |
 | `O` | Open story in default browser |
 | `S` | Set up, generate, or show/hide summary |
 | `M` | Summary provider, key, automatic mode, profile, and refresh |
 | `Tab` / `Shift-Tab` | Select next / previous summary citation |
+| `1`–`9` | Open a numbered source directly |
 | `Enter` on a citation | Read captured comment and parent context |
 | `J` / `K` | Scroll an overflowing summary |
 | `L` | Choose a link from the post or selected comment |
@@ -202,7 +210,7 @@ At 160 columns and above, stories fill the left column first, then the right. Bo
 | `?` | Toggle help |
 
 Selecting a reply shows its ancestor trail above the discussion. Backspace moves to the parent and shows its thread. At the discussion depth limit, Enter or `o` continues the selected thread. Press `f` to toggle dimming of unrelated comments.
-While viewing a cited source, `j/k`, Page Up/Down, and `g/G` scroll its text. In the link picker, use `j/k` to select, Enter to open, and Esc to close.
+While viewing a cited source, `j/k`, Page Up/Down, and `g/G` scroll its text. In the link picker, use `j/k` to select, Enter to open, `O` for your browser and Esc to close.
 
 ## Local files
 
@@ -213,7 +221,8 @@ While viewing a cited source, `j/k`, Page Up/Down, and `g/G` scroll its text. In
 | Summary response diagnostics (both providers) | `~/.local/state/hn/summary-responses/` | Until manually deleted |
 | Optional article browser | `~/.local/share/hn/terminal-browser-v0.16.4/` | Across hn reinstalls |
 | Saved summaries and citation sources | `~/.local/state/hn/summaries/<id>.{article,discussion}.json` | 30 days, pruned on startup |
-| Captured inputs for regeneration, replies, and reading positions | Memory only | Current run |
+| Terminal preferences and feed positions | `~/.local/state/hn/reader.json` | Across restarts |
+| Captured inputs for regeneration, replies and discussion positions | Memory only | Current run |
 
 `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` override the corresponding directory roots. Settings, saved summaries, and diagnostic files use owner-only permissions on Unix. A key entered through the form is stored in the settings file; it is not an OS keychain entry.
 

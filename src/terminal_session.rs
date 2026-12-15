@@ -7,8 +7,10 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io;
 
+pub type Screen = Terminal<CrosstermBackend<io::BufWriter<io::Stdout>>>;
+
 pub struct TerminalSession {
-    terminal: Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: Screen,
     restored: bool,
 }
 
@@ -17,12 +19,20 @@ impl TerminalSession {
         enable_raw_mode()?;
 
         let mut stdout = io::stdout();
-        if let Err(err) = execute!(stdout, EnterAlternateScreen) {
+        if let Err(err) = execute!(
+            stdout,
+            EnterAlternateScreen,
+            crossterm::event::EnableMouseCapture
+        ) {
             let _ = disable_raw_mode();
+            let _ = execute!(stdout, LeaveAlternateScreen, DisableMouseCapture);
             return Err(err.into());
         }
 
-        let backend = CrosstermBackend::new(stdout);
+        // Ratatui flushes at frame boundaries. Batch a full redraw so the
+        // browser's image commands don't land between fragments of a colour
+        // escape sequence in stdout's small line buffer.
+        let backend = CrosstermBackend::new(io::BufWriter::with_capacity(512 * 1024, stdout));
         let terminal = match Terminal::new(backend) {
             Ok(terminal) => terminal,
             Err(err) => {
@@ -39,7 +49,7 @@ impl TerminalSession {
         })
     }
 
-    pub fn terminal_mut(&mut self) -> &mut Terminal<CrosstermBackend<io::Stdout>> {
+    pub fn terminal_mut(&mut self) -> &mut Screen {
         &mut self.terminal
     }
 

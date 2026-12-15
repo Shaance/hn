@@ -354,12 +354,17 @@ fn reader_chip_table_and_chrome_use_theme_roles() {
         }
         let mut app = comments_app();
         let b = buffer(&mut p, &mut app);
-        let meta = row(&b, 1);
+        let y = if matches!(case, "hidden" | "idle") {
+            9
+        } else {
+            0
+        };
+        let meta = row(&b, y + 1);
         assert!(meta.trim_end().ends_with(expected), "{case}: {meta}");
         assert_eq!(&meta[meta.len() - 2..], "  ", "chip right margin: {case}");
-        assert_eq!(b[(2, 0)].fg, Theme::TRUE_DARK.fg.fg.unwrap());
-        assert!(b[(2, 0)].modifier.contains(Modifier::BOLD));
-        assert!((0..120).all(|x| b[(x, 2)].fg == Theme::TRUE_DARK.line.fg.unwrap()));
+        assert_eq!(b[(2, y)].fg, Theme::TRUE_DARK.fg.fg.unwrap());
+        assert!(b[(2, y)].modifier.contains(Modifier::BOLD));
+        assert!((0..120).all(|x| b[(x, y + 2)].fg == Theme::TRUE_DARK.line.fg.unwrap()));
         assert!((0..120).all(|x| b[(x, 38)].fg == Theme::TRUE_DARK.line.fg.unwrap()));
         if expected.is_empty() {
             assert_eq!(
@@ -377,7 +382,7 @@ fn reader_chip_table_and_chrome_use_theme_roles() {
             } else {
                 Theme::TRUE_DARK.dim
             };
-            assert_eq!(b[(x, 1)].fg, style.fg.unwrap(), "{case}");
+            assert_eq!(b[(x, y + 1)].fg, style.fg.unwrap(), "{case}");
         }
     }
 }
@@ -669,7 +674,7 @@ fn reader_help_keys_match_handlers_and_use_accent() {
     for width in [60, 100] {
         let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
         let frame = terminal
-            .draw(|f| crate::ui::widgets::render_help(f, theme, true, None))
+            .draw(|f| crate::ui::widgets::render_comment_help(f, theme, false, None))
             .unwrap();
         for (label, keys) in entries {
             let cells = frame
@@ -741,15 +746,16 @@ fn motion_effects_stay_on_rgb_line_at_mid_duration() {
                         let height = (r.summary_lines(120).0.len() + 1).min(26) as u16;
                         r.panel_motion =
                             Some((Instant::now() - Duration::from_millis(125), 0, height));
-                        r.render_summary(f, area);
+                        r.render_summary(f, area, &mut vec![]);
                     }
                     _ => {
                         f.buffer_mut().set_style(area, theme.accent);
-                        crate::ui::widgets::render_help(
+                        crate::ui::widgets::render_feed_help(
                             f,
                             theme,
-                            false,
                             Some(Instant::now() - Duration::from_millis(60)),
+                            None,
+                            false,
                         );
                     }
                 }
@@ -949,7 +955,7 @@ fn motion_panel_height_text_retarget_and_reduced_motion() {
             .draw(|f| {
                 let area = f.area();
                 f.buffer_mut().set_style(area, r.theme.fg);
-                let comments = r.render_summary(f, area);
+                let comments = r.render_summary(f, area, &mut vec![]);
                 f.render_widget(ratatui::widgets::Paragraph::new("◆"), comments);
             })
             .unwrap()
@@ -1211,4 +1217,49 @@ fn esc_back_to_feed_in_snapshot_mode_reports_the_pane_closed() {
     assert!(p.key(KeyCode::Esc));
     assert!(p.active.is_none());
     assert_eq!(p.browser_notice, "Article pane closed");
+}
+
+#[test]
+fn a_number_opens_the_captured_comment_and_escape_returns_to_reading() {
+    let mut p = ready();
+    let mut app = comments_app();
+    screen(&mut p, &mut app, 80, 24);
+    p.key(KeyCode::Char('1'));
+    assert_eq!(p.source_id(), Some(11));
+    assert!(screen(&mut p, &mut app, 80, 24).contains("Reply evidence."));
+    p.key(KeyCode::Esc);
+    assert!(p.is_open());
+    assert_eq!(p.source_id(), None);
+}
+
+#[test]
+fn clicking_a_comment_after_tab_transfers_focus_before_enter() {
+    use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut r = ready();
+    let mut app = comments_app();
+    r.key(KeyCode::Tab);
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    let frame = terminal.draw(|f| r.render(f, &mut app, 0)).unwrap();
+    let row = frame
+        .buffer
+        .content
+        .chunks(120)
+        .position(|line| {
+            line.iter()
+                .map(|c| c.symbol())
+                .collect::<String>()
+                .contains("reader0")
+        })
+        .unwrap() as u16;
+    let click = Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        row,
+        column: 5,
+        modifiers: KeyModifiers::NONE,
+    });
+    let mut ws = crate::ui::workspace::Workspace::default();
+    let key = ws.input(click, &mut app, &mut r).unwrap();
+    assert_eq!(key, KeyCode::Enter);
+    assert!(!r.key(key));
+    assert_eq!(r.source_id(), None);
 }

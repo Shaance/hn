@@ -146,52 +146,51 @@ fn render_modal_body(
 }
 
 /// Render the key groups shared by the comments and reader views.
-pub fn render_help(f: &mut Frame, theme: Theme, in_comments: bool, opened: Option<Instant>) {
-    let groups: &[(&'static str, &[(&'static str, &'static str)])] = if in_comments {
+pub fn render_comment_help(f: &mut Frame, theme: Theme, snapshot: bool, opened: Option<Instant>) {
+    let reading = &[
+        ("j/k/↑/↓", "Select comment"),
+        ("PgUp/PgDn", "Read text"),
+        ("Enter/l/→", "Replies"),
+        ("h/c", "Fold (c: parent)"),
+        ("[/]", "Siblings"),
+        ("u", "Parent"),
+        ("Backspace", "Up the trail"),
+        ("f", "Focus mode"),
+        ("g/G", "First/last comment"),
+    ];
+    let mut summary = vec![
+        ("S", "Summary"),
+        ("J/K", "Scroll"),
+        ("M", "Settings"),
+        ("Tab/Shift-Tab", "Sources"),
+        ("1–9", "Open source"),
+        ("Enter", "Open"),
+        ("Esc", "Back"),
+    ];
+    let mut story = vec![
+        ("o", "Article"),
+        ("w", "Zoom pane"),
+        ("O", "Browser"),
+        ("L", "Links"),
+        ("s", "Save/unsave"),
+        ("r", "Refresh comments"),
+        ("Esc/q/←", "Back"),
+        ("?", "Close"),
+    ];
+    if snapshot {
+        summary.retain(|(key, _)| *key != "M");
+        story.retain(|(key, _)| !matches!(*key, "L" | "r" | "w"));
+    }
+    render_key_groups(
+        f,
+        theme,
+        opened,
         &[
-            (
-                "READING",
-                &[
-                    ("j/k/↑/↓", "Select comment"),
-                    ("PgUp/PgDn", "Read text"),
-                    ("Enter/l/→", "Replies"),
-                    ("h/c", "Fold (c: parent)"),
-                    ("[/]", "Siblings"),
-                    ("u", "Parent"),
-                    ("Backspace", "Up the trail"),
-                    ("f", "Focus mode"),
-                    ("g/G", "First/last comment"),
-                ],
-            ),
-            (
-                "SUMMARY",
-                &[
-                    ("S", "Summary"),
-                    ("J/K", "Scroll"),
-                    ("M", "Settings"),
-                    ("Tab/Shift-Tab", "Sources"),
-                    ("Enter", "Open"),
-                    ("Esc", "Back"),
-                ],
-            ),
-            (
-                "STORY",
-                &[
-                    ("o", "Article"),
-                    ("O", "Browser"),
-                    ("L", "Links"),
-                    ("s", "Save/unsave"),
-                    ("r", "Refresh comments"),
-                    ("Esc/q/←", "Back"),
-                    ("?", "Close"),
-                ],
-            ),
-        ]
-    } else {
-        render_feed_help(f, theme, opened, None);
-        return;
-    };
-    render_key_groups(f, theme, opened, groups);
+            ("READING", reading),
+            ("SUMMARY", &summary),
+            ("STORY", &story),
+        ],
+    );
 }
 
 pub(crate) fn render_feed_help(
@@ -199,6 +198,7 @@ pub(crate) fn render_feed_help(
     theme: Theme,
     opened: Option<Instant>,
     arrows: Option<&'static str>,
+    snapshot: bool,
 ) {
     let mut stories = vec![("j/k/↑/↓", "Select story"), ("g/G", "First/last story")];
     if let Some(label) = arrows {
@@ -217,7 +217,13 @@ pub(crate) fn render_feed_help(
         ("c", "Comments"),
         ("s", "Save/unsave"),
         ("r", "Refresh/retry"),
+        ("w", "Toggle preview"),
     ]);
+    if snapshot {
+        stories.retain(|(key, _)| !matches!(*key, "n/p/→/←" | "n/p" | "PgUp" | "Space/PgDn" | "r"));
+    } else {
+        stories.extend([(",", "Reader settings"), ("M", "Summary settings")]);
+    }
     render_key_groups(
         f,
         theme,
@@ -354,7 +360,7 @@ pub fn hint_line(
 }
 
 pub(crate) fn feed_arrow_hint(width: u16, app: &App) -> Option<&'static str> {
-    (super::stories::feed_columns(width) == 2).then(|| {
+    (super::stories::feed_columns(width, app.display.prefs.list_only) == 2).then(|| {
         if app.snapshot.is_some() || app.displayed_story_context().0 == crate::app::StoryType::Saved
         {
             "column"
@@ -390,12 +396,19 @@ pub fn render_stories_status(area: Rect, app: &App, _tick: usize) -> Paragraph<'
             hints.push(("j", "next page"));
         }
     }
+    if area.width >= 106 {
+        hints.push(("w", "preview"));
+    }
+    if app.snapshot.is_none() {
+        hints.extend([("M", "summaries"), (",", "settings")]);
+    }
     hints.extend([("c", "discussion"), ("q", "quit")]);
     let line = hint_line(
         theme,
         &hints,
         notice
             .as_deref()
+            .or(app.display.error.as_deref())
             .or(app.error().filter(|_| !app.stories.is_empty()))
             .map(|s| (s, theme.error)),
         area.width,

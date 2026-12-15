@@ -37,6 +37,19 @@ impl App {
         thread
     }
 
+    pub(crate) fn click_comment(&mut self, y: u16) -> Option<bool> {
+        let line = self.comment_scroll + usize::from(y - self.display.comments.y);
+        let &(id, _, _) = self
+            .comment_line_ranges
+            .iter()
+            .find(|(_, a, b)| (*a..*b).contains(&line))?;
+        if self.thread.cursor() == Some(id) {
+            return Some(true);
+        }
+        self.thread.select(id);
+        self.follow_comment_selection = true;
+        Some(false)
+    }
     pub fn next_comment(&mut self) {
         self.follow_comment_selection = true;
         self.thread.next();
