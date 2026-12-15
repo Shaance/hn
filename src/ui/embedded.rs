@@ -55,12 +55,13 @@ impl Drop for SessionDir {
 pub struct Browser {
     tty: String,
     navigation: Option<mpsc::Receiver<bool>>,
+    external: Option<mpsc::Receiver<bool>>,
     child: std::process::Child,
     _dir: SessionDir,
     socket: UnixListener,
     link: Option<UnixStream>,
     rx: Option<mpsc::Receiver<Value>>,
-    ready: bool,
+    renderer: Option<u64>,
     pub placed: bool,
     pub started: Instant,
     size: Option<(u16, u16, u16, u16)>,
@@ -101,11 +102,12 @@ impl Browser {
             _dir: dir,
             tty,
             navigation: None,
+            external: None,
             child,
             socket,
             link: None,
             rx: None,
-            ready: false,
+            renderer: None,
             placed: false,
             started: Instant::now(),
             size: None,
@@ -119,11 +121,16 @@ impl Browser {
         if self.link.is_none() && self.started.elapsed() > Duration::from_secs(12) {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        if let Some(rx) = &self.navigation {
-            match rx.try_recv() {
-                Ok(true) => self.navigation = None,
-                Err(mpsc::TryRecvError::Empty) => (),
-                _ => return Err(io::Error::other("Navigation failed")),
+        for (pending, failure) in [
+            (&mut self.navigation, "Navigation failed"),
+            (&mut self.external, "Cannot open externally"),
+        ] {
+            if let Some(rx) = pending {
+                match rx.try_recv() {
+                    Ok(true) => *pending = None,
+                    Err(mpsc::TryRecvError::Empty) => (),
+                    _ => return Err(io::Error::other(failure)),
+                }
             }
         }
         if self.link.is_none() {
@@ -156,7 +163,7 @@ impl Browser {
                 Err(_) => return Err(io::Error::other("Connection closed")),
             };
             match msg["type"].as_str() {
-                Some("join") => self.ready = true,
+                Some("join") => self.renderer = msg["pid"].as_u64(),
                 Some("placed") => {
                     self.placed = true;
                     changed = true
@@ -167,7 +174,7 @@ impl Browser {
         if !self.placed && self.started.elapsed() > Duration::from_secs(12) {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        if self.ready && self.size != Some((cols, rows, cw, ch)) {
+        if self.renderer.is_some() && self.size != Some((cols, rows, cw, ch)) {
             let msg = json!({"type":if self.size.is_none(){"init"}else{"size"},"cols":cols,"rows":rows,"width":cols*cw,"height":rows*ch,"cell":[cw,ch],"imageId":IMAGE,"transport":"file","focused":true,"colors":{"foreground":[247,244,236,255],"background":[21,22,28,255]}});
             writeln!(self.link.as_mut().unwrap(), "{msg}")?;
             self.size = Some((cols, rows, cw, ch));
@@ -200,17 +207,44 @@ impl Browser {
         }
         Ok(())
     }
-    pub fn active_tab(&self) -> io::Result<(String, u64, String)> {
-        let output = Command::new("terminal-browser")
-            .args(["ls", "--all", "--json"])
-            .output()?;
-        let list: Value = serde_json::from_slice(&output.stdout)?;
+    fn command() -> tokio::process::Command {
+        let mut cmd = tokio::process::Command::new("terminal-browser");
+        cmd.env("DO_NOT_TRACK", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        cmd
+    }
+
+    async fn active_tab(tty: &str, renderer: Option<u64>) -> io::Result<(String, u64, String)> {
+        let output = tokio::time::timeout(
+            Duration::from_secs(5),
+            Self::command()
+                .args(["ls", "--all", "--json"])
+                .stdout(Stdio::piped())
+                .output(),
+        )
+        .await??;
+        if !output.status.success() {
+            return Err(io::Error::other("Cannot list browser tabs"));
+        }
+        Self::owned_tab(&serde_json::from_slice(&output.stdout)?, tty, renderer)
+    }
+
+    fn owned_tab(
+        list: &Value,
+        tty: &str,
+        renderer: Option<u64>,
+    ) -> io::Result<(String, u64, String)> {
+        // The launcher forks. Only the renderer on our private socket owns this tab.
+        let pid = renderer.ok_or_else(|| io::Error::other("Browser not ready"))?;
         let mut panes = list
             .as_array()
             .or_else(|| list["browsers"].as_array())
             .into_iter()
             .flatten()
-            .filter(|v| v["tty"] == self.tty);
+            .filter(|v| v["tty"] == tty && v["pid"] == pid);
         let unavailable = || io::Error::other("Article pane unavailable");
         let pane = panes
             .next()
@@ -230,25 +264,45 @@ impl Browser {
             tab["url"].as_str().unwrap_or_default().into(),
         ))
     }
-    pub fn navigate(&mut self, url: reqwest::Url) -> io::Result<()> {
-        let (key, tab, _) = self.active_tab()?;
+    pub fn open_external(&mut self, fallback: String, story: i32) {
+        let (tx, rx) = mpsc::channel();
+        self.external = Some(rx);
+        let (tty, renderer) = (self.tty.clone(), self.renderer);
+        tokio::spawn(async move {
+            let url = Self::active_tab(&tty, renderer)
+                .await
+                .map(|(_, _, url)| url)
+                .unwrap_or(fallback);
+            let result =
+                tokio::task::spawn_blocking(move || crate::url_open::open_story_url(&url, story))
+                    .await;
+            let _ = tx.send(matches!(result, Ok(Ok(()))));
+        });
+    }
+
+    pub fn navigate(&mut self, url: reqwest::Url) {
+        let (tty, renderer) = (self.tty.clone(), self.renderer);
         let (tx, rx) = mpsc::channel();
         self.navigation = Some(rx);
-        std::thread::spawn(move || {
-            // "open" creates a new tab. "goto" keeps this page in native history.
+        tokio::spawn(async move {
+            let Ok((key, tab, _)) = Self::active_tab(&tty, renderer).await else {
+                return;
+            };
             let action = || {
-                let mut cmd = Command::new("terminal-browser");
-                cmd.args(["action", "--browser", &key, "--tab", &tab.to_string()])
-                    .stdin(Stdio::null())
-                    .stderr(Stdio::null())
-                    .stdout(Stdio::null());
+                let mut cmd = Self::command();
+                cmd.args(["action", "--browser", &key, "--tab", &tab.to_string()]);
                 cmd
             };
-            let status = action().args(["--", "goto", url.as_str()]).status();
-            let _ = action().arg("done").status();
-            let _ = tx.send(status.is_ok_and(|s| s.success()));
+            // "goto" keeps this page in native history.
+            let result = tokio::time::timeout(
+                Duration::from_secs(15),
+                action().args(["--", "goto", url.as_str()]).status(),
+            )
+            .await;
+            let _ =
+                tokio::time::timeout(Duration::from_secs(5), action().arg("done").status()).await;
+            let _ = tx.send(matches!(result,Ok(Ok(s)) if s.success()));
         });
-        Ok(())
     }
     pub fn mouse(&mut self, x: u16, y: u16, kind: &str, button: &str, n: usize) -> io::Result<()> {
         if let (Some(conn), Some((_, _, cw, ch))) = (&mut self.link, self.size) {
@@ -259,4 +313,12 @@ impl Browser {
         }
         Ok(())
     }
+}
+
+#[test]
+fn only_the_renderer_that_joined_can_supply_a_tab() {
+    let list = json!({"browsers":[{"pid":91,"tty":"tty1","key":"91-1","tabs":[{"active":true,"id":3,"url":"https://example.com"}]}]});
+    assert!(Browser::owned_tab(&list, "tty1", Some(90)).is_err());
+    assert!(Browser::owned_tab(&list, "tty2", Some(91)).is_err());
+    assert_eq!(Browser::owned_tab(&list, "tty1", Some(91)).unwrap().1, 3);
 }

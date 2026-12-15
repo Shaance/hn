@@ -309,7 +309,7 @@ fn stories_help_keys_match_handlers_and_use_accent() {
     for width in [60, 77, 78, 80, 100] {
         let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
         let frame = terminal
-            .draw(|f| super::widgets::render_help(f, theme, false, None))
+            .draw(|f| super::widgets::render_feed_help(f, theme, None, None, false))
             .unwrap();
         for (label, keys) in entries {
             let (x, y) = position(frame.buffer, &format!(" {label}  "));
@@ -471,7 +471,7 @@ fn motion_backdrop_preserves_initial_foreground_and_immediate_modal() {
                 .draw(|f| {
                     let area = f.area();
                     f.buffer_mut().set_style(area, theme.link.patch(theme.sel));
-                    super::widgets::render_help(f, theme, false, app.overlay_opened);
+                    super::widgets::render_feed_help(f, theme, app.overlay_opened, None, false);
                 })
                 .unwrap();
             assert_eq!(
@@ -499,7 +499,13 @@ fn tiny_help_keeps_the_overflow_marker() {
     for in_comments in [true, false] {
         let mut terminal = Terminal::new(TestBackend::new(40, 5)).unwrap();
         let frame = terminal
-            .draw(|f| super::widgets::render_help(f, theme, in_comments, None))
+            .draw(|f| {
+                if in_comments {
+                    super::widgets::render_comment_help(f, theme, false, None)
+                } else {
+                    super::widgets::render_feed_help(f, theme, None, None, false)
+                }
+            })
             .unwrap();
         assert!(
             buffer_text(frame.buffer).contains("… more at a larger size"),
@@ -519,7 +525,7 @@ fn overflowing_help_compacts_then_ends_with_more_keys_in_dim() {
     ] {
         let mut terminal = Terminal::new(TestBackend::new(40, height)).unwrap();
         let frame = terminal
-            .draw(|f| super::widgets::render_help(f, theme, true, None))
+            .draw(|f| super::widgets::render_comment_help(f, theme, false, None))
             .unwrap();
         let text = buffer_text(frame.buffer);
         assert_eq!(text.contains("READING"), heading);

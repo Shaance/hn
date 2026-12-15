@@ -4,7 +4,7 @@ Skim the first few comments while you browse the feed. Open a story in Ghostty o
 
 ## Summaries are on demand by default
 
-Adding a key lets you press `S` to summarize a story. If you want summaries when you open a story, turn on automatic summaries in `M`. Existing explicit preferences carry over. Browsing previews and refreshing comments never request an AI summary.
+Adding a key lets you press `S` to summarize a story. If you want summaries when you open a story, turn on automatic summaries in `M`. Upgrading from 0.4.0 preserves your saved mode, including automatic summaries saved by the old default. To avoid automatic charges, press `M` in the feed before opening a story and choose **On demand**. Browsing previews and refreshing comments never request an AI summary.
 
 ## Reading and navigation
 

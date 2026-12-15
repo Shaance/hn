@@ -103,8 +103,7 @@ pub async fn handle(
         return Ok(true);
     }
     if matches!(app.view, View::Stories) && key == KeyCode::Char('M') {
-        reader.edit_settings();
-        return Ok(true);
+        return Ok(reader.key(key));
     }
     if matches!(app.view, View::Stories)
         && matches!(

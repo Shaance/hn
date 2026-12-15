@@ -90,7 +90,7 @@ Press `,` to choose the launch feed (Top by default), what Enter opens, the disc
 
 In a discussion, `j/k` moves between comments. Enter expands or collapses replies, `[/]` skips between sibling threads, and `u` returns to the parent. Folding keeps replies in memory, so reopening restores nested expansions immediately. Press `r` to refresh the comments, including every reply you have loaded. Page Up/Down scrolls through long comments without changing the selection. Original post text appears above the replies, with paragraphs and indented code preserved. Press `L` to choose a link from the post or selected comment.
 
-Press Esc to return to the feed. During the same run, reopening a discussion restores loaded replies, selection and scroll position. When you quit, hn saves each feed's page and selection. Press `?` for help.
+Press Esc to return to the feed. During the same run, reopening a discussion restores loaded replies, selection and scroll position. When you quit, hn saves each feed's page and selection. Press `?` for help. The reader handles mouse clicks and scrolling. To select text, use your terminal’s selection modifier while dragging (usually Shift).
 
 ### Save for later
 
@@ -110,7 +110,7 @@ The installed binary does not read `.env.local`. That file is only used by the [
 
 Summaries send extracted article text and sampled comment excerpts directly to the selected provider using your API credits. No separate summary service is required. Changing provider preserves completed summaries and applies to new requests; there is no automatic fallback to the other provider.
 
-Summaries default to **On demand** in the CLI and desktop app. Press `S` in an open story to summarize it. For automatic summaries, press `M`, select **Summarize**, choose **On story open**, and apply. Both apps use the same saved preference. Existing settings keep their saved mode.
+Summaries default to **On demand** in the CLI and desktop app. Press `S` in an open story to summarize it. For automatic summaries, press `M`, select **Summarize**, choose **On story open**, and apply. Both apps use the same saved preference. Upgrading from 0.4.0 preserves your saved mode, including automatic summaries saved by the old default. To avoid automatic charges, press `M` in the feed before opening a story and choose **On demand**.
 
 ### Fast and Thorough
 

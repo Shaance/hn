@@ -146,54 +146,51 @@ fn render_modal_body(
 }
 
 /// Render the key groups shared by the comments and reader views.
-pub fn render_help(f: &mut Frame, theme: Theme, in_comments: bool, opened: Option<Instant>) {
-    let groups: &[(&'static str, &[(&'static str, &'static str)])] = if in_comments {
+pub fn render_comment_help(f: &mut Frame, theme: Theme, snapshot: bool, opened: Option<Instant>) {
+    let reading = &[
+        ("j/k/↑/↓", "Select comment"),
+        ("PgUp/PgDn", "Read text"),
+        ("Enter/l/→", "Replies"),
+        ("h/c", "Fold (c: parent)"),
+        ("[/]", "Siblings"),
+        ("u", "Parent"),
+        ("Backspace", "Up the trail"),
+        ("f", "Focus mode"),
+        ("g/G", "First/last comment"),
+    ];
+    let mut summary = vec![
+        ("S", "Summary"),
+        ("J/K", "Scroll"),
+        ("M", "Settings"),
+        ("Tab/Shift-Tab", "Sources"),
+        ("1–9", "Open source"),
+        ("Enter", "Open"),
+        ("Esc", "Back"),
+    ];
+    let mut story = vec![
+        ("o", "Article"),
+        ("w", "Zoom pane"),
+        ("O", "Browser"),
+        ("L", "Links"),
+        ("s", "Save/unsave"),
+        ("r", "Refresh comments"),
+        ("Esc/q/←", "Back"),
+        ("?", "Close"),
+    ];
+    if snapshot {
+        summary.retain(|(key, _)| *key != "M");
+        story.retain(|(key, _)| !matches!(*key, "L" | "r" | "w"));
+    }
+    render_key_groups(
+        f,
+        theme,
+        opened,
         &[
-            (
-                "READING",
-                &[
-                    ("j/k/↑/↓", "Select comment"),
-                    ("PgUp/PgDn", "Read text"),
-                    ("Enter/l/→", "Replies"),
-                    ("h/c", "Fold (c: parent)"),
-                    ("[/]", "Siblings"),
-                    ("u", "Parent"),
-                    ("Backspace", "Up the trail"),
-                    ("f", "Focus mode"),
-                    ("g/G", "First/last comment"),
-                ],
-            ),
-            (
-                "SUMMARY",
-                &[
-                    ("S", "Summary"),
-                    ("J/K", "Scroll"),
-                    ("M", "Settings"),
-                    ("Tab/Shift-Tab", "Sources"),
-                    ("1–9", "Open source"),
-                    ("Enter", "Open"),
-                    ("Esc", "Back"),
-                ],
-            ),
-            (
-                "STORY",
-                &[
-                    ("o", "Article"),
-                    ("w", "Zoom pane"),
-                    ("O", "Browser"),
-                    ("L", "Links"),
-                    ("s", "Save/unsave"),
-                    ("r", "Refresh comments"),
-                    ("Esc/q/←", "Back"),
-                    ("?", "Close"),
-                ],
-            ),
-        ]
-    } else {
-        render_feed_help(f, theme, opened, None);
-        return;
-    };
-    render_key_groups(f, theme, opened, groups);
+            ("READING", reading),
+            ("SUMMARY", &summary),
+            ("STORY", &story),
+        ],
+    );
 }
 
 pub(crate) fn render_feed_help(
@@ -201,6 +198,7 @@ pub(crate) fn render_feed_help(
     theme: Theme,
     opened: Option<Instant>,
     arrows: Option<&'static str>,
+    snapshot: bool,
 ) {
     let mut stories = vec![("j/k/↑/↓", "Select story"), ("g/G", "First/last story")];
     if let Some(label) = arrows {
@@ -221,8 +219,12 @@ pub(crate) fn render_feed_help(
         ("r", "Refresh/retry"),
         ("w", "Toggle preview"),
         (",", "Reader settings"),
-        ("M", "Summary settings"),
     ]);
+    if snapshot {
+        stories.retain(|(key, _)| !matches!(*key, "n/p/→/←" | "n/p" | "PgUp" | "Space/PgDn" | "r"));
+    } else {
+        stories.push(("M", "Summary settings"));
+    }
     render_key_groups(
         f,
         theme,
@@ -398,12 +400,10 @@ pub fn render_stories_status(area: Rect, app: &App, _tick: usize) -> Paragraph<'
     if area.width >= 106 {
         hints.push(("w", "preview"));
     }
-    hints.extend([
-        ("M", "summaries"),
-        (",", "settings"),
-        ("c", "discussion"),
-        ("q", "quit"),
-    ]);
+    if app.snapshot.is_none() {
+        hints.push(("M", "summaries"));
+    }
+    hints.extend([(",", "settings"), ("c", "discussion"), ("q", "quit")]);
     let line = hint_line(
         theme,
         &hints,

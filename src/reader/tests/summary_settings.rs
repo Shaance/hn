@@ -539,3 +539,27 @@ async fn refresh_fetches_expanded_branches_and_keeps_the_whole_tree_on_item_fail
         server.abort();
     }
 }
+
+#[tokio::test]
+async fn snapshot_feed_cannot_open_provider_settings() {
+    let mut reader = ready();
+    reader.active = None;
+    let mut app = crate::app::App::new();
+    app.snapshot = Some(std::sync::Arc::new(
+        serde_json::from_str(include_str!("../../../preview/fixtures/snapshot.json")).unwrap(),
+    ));
+    reader.snapshot = app.snapshot.clone();
+    let service = reader.network.service.clone();
+    let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+    assert!(crate::reader_actions::handle(
+        &mut reader,
+        &mut app,
+        KeyCode::Char('M'),
+        tx,
+        service,
+        &mut None
+    )
+    .await
+    .unwrap());
+    assert!(!reader.settings_open());
+}

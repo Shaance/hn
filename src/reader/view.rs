@@ -279,9 +279,10 @@ impl Reader {
                 ("s", "save"),
                 ("Backspace", "trail"),
                 ("f", "focus"),
-                ("M", "settings"),
-                ("L", "links"),
             ]);
+            if app.snapshot.is_none() {
+                hints.extend([("M", "settings"), ("L", "links")]);
+            }
             hints
         };
         // A rejected key is already reported by the status chip.
@@ -357,7 +358,12 @@ impl Reader {
             if reading.source.is_some() {
                 crate::ui::widgets::render_source_help(frame, theme, app.overlay_opened);
             } else {
-                crate::ui::widgets::render_help(frame, theme, true, app.overlay_opened);
+                crate::ui::widgets::render_comment_help(
+                    frame,
+                    theme,
+                    app.snapshot.is_some(),
+                    app.overlay_opened,
+                );
             }
         }
         if app.show_links {

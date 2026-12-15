@@ -674,7 +674,7 @@ fn reader_help_keys_match_handlers_and_use_accent() {
     for width in [60, 100] {
         let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
         let frame = terminal
-            .draw(|f| crate::ui::widgets::render_help(f, theme, true, None))
+            .draw(|f| crate::ui::widgets::render_comment_help(f, theme, false, None))
             .unwrap();
         for (label, keys) in entries {
             let cells = frame
@@ -750,11 +750,12 @@ fn motion_effects_stay_on_rgb_line_at_mid_duration() {
                     }
                     _ => {
                         f.buffer_mut().set_style(area, theme.accent);
-                        crate::ui::widgets::render_help(
+                        crate::ui::widgets::render_feed_help(
                             f,
                             theme,
-                            false,
                             Some(Instant::now() - Duration::from_millis(60)),
+                            None,
+                            false,
                         );
                     }
                 }

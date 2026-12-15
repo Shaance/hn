@@ -213,6 +213,7 @@ pub(super) fn render_grid(f: &mut Frame, app: &mut App, tick: usize, grid: Grid)
             app.theme(),
             app.overlay_opened,
             widgets::feed_arrow_hint(area.width, app),
+            app.snapshot.is_some(),
         );
     }
 }

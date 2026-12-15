@@ -30,6 +30,15 @@ pub(crate) struct Article {
     failure: Option<String>,
     size: Option<(u16, u16, u16, u16)>,
 }
+fn browser_installed(path: &std::ffi::OsStr) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::split_paths(path).any(|dir| {
+        dir.join("terminal-browser")
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    })
+}
+
 impl Article {
     pub fn supported(app: &App) -> bool {
         cfg!(target_os = "macos")
@@ -38,6 +47,9 @@ impl Article {
             && std::env::var("TERM_PROGRAM").as_deref() == Ok("ghostty")
             && std::env::var_os("TMUX").is_none()
             && std::env::var_os("STY").is_none()
+            && std::env::var_os("PATH")
+                .as_deref()
+                .is_some_and(browser_installed)
     }
     pub fn open(&mut self, id: i32, url: &str, key: KeyCode) {
         if self.owner != Some(id) {
@@ -212,9 +224,7 @@ impl Article {
         self.failure = None;
         self.mode = Mode::Web;
         if let Some(page) = self.page.as_mut().filter(|p| p.placed) {
-            if let Err(e) = page.navigate(url) {
-                self.fail(e);
-            }
+            page.navigate(url);
         } else {
             self.page = None;
         }
@@ -236,17 +246,10 @@ impl Article {
             Esc | Left | Char('q') => self.mode = Reading,
             Char('r') if self.failure.is_some() => self.failure = None,
             Char('O') => {
-                let url = self
-                    .page
-                    .as_ref()
-                    .and_then(|p| p.active_tab().ok())
-                    .map(|(_, _, url)| url);
-                if open_story_url(
-                    url.as_deref().unwrap_or(&self.target),
-                    self.owner.unwrap_or(0),
-                )
-                .is_err()
-                {
+                let id = self.owner.unwrap_or(0);
+                if let Some(page) = &mut self.page {
+                    page.open_external(self.target.clone(), id);
+                } else if open_story_url(&self.target, id).is_err() {
                     self.fail(io::Error::other("Cannot open externally"));
                 }
             }
@@ -310,4 +313,19 @@ fn focus_and_resize_preserve_the_page_until_the_story_changes() {
     a.open(2, "https://example.org/two", Char('c'));
     assert_eq!(a.width(wide), 0);
     assert_eq!(a.target, "https://example.org/two");
+}
+
+#[test]
+fn embedding_requires_an_executable_launcher() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("hn-path-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("terminal-browser");
+    assert!(!browser_installed(dir.as_os_str()));
+    std::fs::write(&path, b"").unwrap();
+    assert!(!browser_installed(dir.as_os_str()));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(browser_installed(dir.as_os_str()));
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
