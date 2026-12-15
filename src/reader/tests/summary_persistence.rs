@@ -201,10 +201,12 @@ fn restored_header_shows_age_new_comments_partial_and_coverage() {
         config: Config::default(),
         ..Reader::default()
     };
-    let mut item = story(1);
-    item.comments = Some(5);
-    p.open(item);
-    let rendered = screen(&mut p, &mut comments_app(), 120, 40);
+    p.open(story(1));
+    let mut app = comments_app();
+    let mut live = story(1);
+    live.comments = Some(5);
+    app.discussion_story = Some(live);
+    let rendered = screen(&mut p, &mut app, 120, 40);
     assert!(rendered.contains("ARTICLE  Thorough · Saved 5h ago"));
     assert!(rendered
         .contains("DISCUSSION  Fast · 2 excerpts (partial) · Saved 5h ago · 3 new comments"));

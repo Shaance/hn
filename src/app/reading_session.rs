@@ -3,9 +3,33 @@ use crate::HNCLIItem;
 
 /// Owns the loaded discussion while its reader is closed.
 pub(super) struct ReadingSession {
+    incomplete: bool,
+    stats: Option<StoryStats>,
     thread: Thread,
     anchor: Option<(i32, usize)>,
     scroll: usize,
+}
+
+/// The only fields a live discussion may overlay on a saved story.
+pub(super) struct StoryStats {
+    score: i32,
+    comments: Option<i32>,
+    age: String,
+}
+
+impl StoryStats {
+    pub(super) fn of(story: &HNCLIItem) -> Self {
+        Self {
+            score: story.score,
+            comments: story.comments,
+            age: story.time_ago.clone(),
+        }
+    }
+    pub(super) fn apply(&self, row: &mut HNCLIItem) {
+        row.score = self.score;
+        row.comments = self.comments;
+        row.time_ago.clone_from(&self.age);
+    }
 }
 
 impl App {
@@ -21,6 +45,8 @@ impl App {
         self.reading_sessions.insert(
             story_id,
             ReadingSession {
+                incomplete: self.incomplete_discussion,
+                stats: self.discussion_story.as_ref().map(StoryStats::of),
                 thread: std::mem::replace(&mut self.thread, Self::empty_comment_thread()),
                 anchor,
                 scroll: self.comment_scroll,
@@ -32,6 +58,7 @@ impl App {
         let Some(session) = self.reading_sessions.remove(&story_id) else {
             return false;
         };
+        self.incomplete_discussion = session.incomplete;
         self.thread = session.thread;
         self.comment_anchor = session.anchor;
         self.comment_scroll = session.scroll;
@@ -87,6 +114,16 @@ impl App {
 
     pub fn show_saved_stories(&mut self) {
         self.next_story_request_generation();
-        self.set_stories_for(StoryType::Saved, 1, self.bookmarks.clone());
+        let mut saved = self.bookmarks.clone();
+        for row in &mut saved {
+            if let Some(stats) = self
+                .reading_sessions
+                .get(&row.id)
+                .and_then(|s| s.stats.as_ref())
+            {
+                stats.apply(row);
+            }
+        }
+        self.set_stories_for(StoryType::Saved, 1, saved);
     }
 }

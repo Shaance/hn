@@ -1,15 +1,33 @@
 use super::{App, Comment};
-use crate::HackerNewsCliServiceImpl;
+use crate::{HNCLIItem, HackerNewsCliService, HackerNewsCliServiceImpl};
+
+#[derive(Debug)]
+pub struct Discussion {
+    pub story: HNCLIItem,
+    pub comments: Vec<Comment>,
+    pub complete: bool,
+}
+
 use std::collections::HashSet;
 
 impl App {
     /// Fetch the story's new root order and the replies of every branch loaded at refresh start.
-    pub(crate) async fn fetch_comment_refresh(
+    pub(crate) async fn fetch_discussion(
         service: &HackerNewsCliServiceImpl,
         story_id: i32,
-        open: &HashSet<i32>,
-    ) -> anyhow::Result<Vec<Comment>> {
-        let roots = service.top_level_comment_ids(story_id).await?;
+        open: Option<&HashSet<i32>>,
+    ) -> anyhow::Result<Discussion> {
+        let (story, roots) = service.story_with_comment_ids(story_id).await?;
+        // Show available roots on first load, but never replace a readable
+        // discussion with a partial refresh.
+        let Some(open) = open else {
+            let comments = service.fetch_comment_children(&roots, 0).await?;
+            return Ok(Discussion {
+                story,
+                complete: comments.len() == roots.len(),
+                comments,
+            });
+        };
         let mut stack = service.fetch_comments_strict(&roots).await?;
         stack.reverse();
         let mut fresh = Vec::new();
@@ -20,7 +38,28 @@ impl App {
             }
             fresh.push(comment);
         }
-        Ok(fresh)
+        Ok(Discussion {
+            story,
+            comments: fresh,
+            complete: true,
+        })
+    }
+
+    pub(crate) fn apply_discussion(&mut self, load: Discussion) {
+        // Update live rows in place. Reopening uses the latest feed metadata,
+        // while saved snapshots and the original summary inputs stay intact.
+        let stats = super::reading_session::StoryStats::of(&load.story);
+        for row in self
+            .discussion_story
+            .iter_mut()
+            .chain(self.stories.iter_mut())
+            .chain(self.story_cache.values_mut().flatten())
+            .filter(|row| row.id == load.story.id)
+        {
+            stats.apply(row);
+        }
+        self.set_comments(load.comments);
+        self.incomplete_discussion = !load.complete;
     }
 
     /// Apply the complete refresh against choices made while it was in flight.

@@ -45,7 +45,7 @@ def run(binary, output, width, height):
         return int(match[1]) if match else 0
     def focus():
         return "".join(cell.data for row in app.screen.buffer.values() for cell in row.values()
-                       if cell.fg == "f3b77b" and cell.underscore and cell.bold and not cell.reverse)
+                       if cell.fg == "ffb38d" and cell.underscore and cell.bold and not cell.reverse)
     def passage():
         return [(row, int(m[1])) for row, line in enumerate(app.screen.display)
                 if (m := re.search(r"Synthetic passage (\d+)", line))]
@@ -64,7 +64,8 @@ def run(binary, output, width, height):
         app.wait(lambda t: "S summarize" in t and count() == 40)
         assert not fixture.calls, "Opening a story must wait for S"
         app.key("S")
-        app.wait(lambda t: "Replay article control:" in t and count() == 40)
+        # Article text can arrive while the discussion inputs are still loading.
+        app.wait(lambda t: "Replay article control:" in t and count() == 40 and len(fixture.calls) >= 2)
         assert len(fixture.calls) == 2
         assert any(c["status"] == "waiting" for c in fixture.calls)
         app.key("\x1b[6~")
@@ -121,7 +122,8 @@ def run(binary, output, width, height):
         assert Counter(fixture.gets[start:]) == Counter({absent_path: 2, detached_reply_path: 1})
         capture("05b-source-retried")
         app.key("\x1b[D\x1b[Z\x1b[Z")
-        assert focus() == "[3]" and comments(app.text()) == anchor
+        # A left arrow and two reverse tabs produce three separate frames.
+        app.wait(lambda t: focus() == "[3]" and comments(t) == anchor)
 
         direct_path = "/v0/item/50162980.json"
         nested_source_path = "/v0/item/90000004.json"
@@ -331,15 +333,15 @@ def run(binary, output, width, height):
         app.key("j")
         selected(chain_author(2), 1)
         side_row = next(i for i, line in enumerate(app.screen.display) if "│ chain_side  " in line)
-        assert app.screen.buffer[side_row][4].fg == "e1e5e5"
+        assert app.screen.buffer[side_row][4].fg == "e5e0f0"
         app.key("f")
-        assert app.screen.buffer[side_row][4].fg == "a1acb0", "Focus did not dim the sibling"
+        assert app.screen.buffer[side_row][4].fg == "aaa6c4", "Focus did not dim the sibling"
         selected_row = next(i for i, line in enumerate(app.screen.display)
                             if line.startswith(f"▎ │ {chain_author(2)}  "))
-        assert app.screen.buffer[selected_row][4].fg == "e1e5e5", "Focus dimmed the selected chain"
+        assert app.screen.buffer[selected_row][4].fg == "e5e0f0", "Focus dimmed the selected chain"
         capture("15a-thread-focus")
         app.key("f")
-        assert app.screen.buffer[side_row][4].fg == "e1e5e5"
+        assert app.screen.buffer[side_row][4].fg == "e5e0f0"
         for level in range(3, cap + 1):
             app.key("\r")
             app.wait(lambda t: f"{chain_author(level)}  " in t)
@@ -377,22 +379,27 @@ def run(binary, output, width, height):
         app.wait(lambda t: "1 Top" in t and "Synthetic feed control 01" in t)
         for page in (2, 3):
             app.key("n")
-            app.wait(lambda t: re.search(rf"Page {page}  $", t, re.M) and f"Synthetic feed control {(page - 1) * 20 + 1:02}" in t)
+            app.wait(lambda t: re.search(rf"Page {page}  (?:$|  DISCUSSION PREVIEW)", t, re.M) and f"Synthetic feed control {(page - 1) * 20 + 1:02}" in t)
         app.key("j" * 19 + "s")
         app.wait(lambda t: "▎  60  Synthetic feed control 60 ★" in t)
-        feed = app.text().splitlines()[3:-2]
+        # Compare the feed independently of the asynchronous discussion preview.
+        def feed_rows():
+            rows=app.text().splitlines()
+            split=rows[1].find("  DISCUSSION PREVIEW")
+            return [row[:split if split>=0 else None] for row in rows[3:-2]]
+        feed = feed_rows()
         fixture.get_gates["/v0/newstories.json"] = Event()
         app.key("2")
-        app.wait(lambda t: "1 Top" in t and re.search(r"Page 3  $", t, re.M) and re.search(r"fetching New p1  Page 3  $", t, re.M))
+        app.wait(lambda t: "1 Top" in t and re.search(r"Page 3  (?:$|  DISCUSSION PREVIEW)", t, re.M) and re.search(r"fetching New p1  Page 3  (?:$|  DISCUSSION PREVIEW)", t, re.M))
         capture("16-feed-pending")
         fixture.get_gates["/v0/newstories.json"].set()
-        app.wait(lambda t: re.search(r"failed New p1  Page 3  $", t, re.M))
+        app.wait(lambda t: re.search(r"failed New p1  Page 3  (?:$|  DISCUSSION PREVIEW)", t, re.M))
         app.key("4")
         app.wait(lambda t: "4 Saved" in t and "Synthetic feed control 60" in t)
         assert re.search(r"▎   2  .*Nordwand Mono", app.text()), "Saved insertion lost its selected story"
         app.key("k1")
-        app.wait(lambda t: "1 Top" in t and re.search(r"Page 3  $", t, re.M) and "▎  60  Synthetic feed control 60 ★" in t)
-        assert app.text().splitlines()[3:-2] == feed, "Feed return lost its scroll position"
+        app.wait(lambda t: "1 Top" in t and re.search(r"Page 3  (?:$|  DISCUSSION PREVIEW)", t, re.M) and "▎  60  Synthetic feed control 60 ★" in t)
+        assert feed_rows() == feed, "Feed return lost its scroll position"
         assert fixture.gets.count("/v0/topstories.json") == 3, "Feed return fetched again"
         capture("17-feed-restored")
         app.key("s4")
@@ -422,15 +429,15 @@ def run(binary, output, width, height):
             resize(160)
         app.key("g" + right)
         selected_story(51, True)
-        assert re.search(r"Page 3  $", app.text(), re.M)
+        assert re.search(r"Page 3  (?:$|  DISCUSSION PREVIEW)", app.text(), re.M)
         capture("19-feed-right-column")
         app.key(left + left)
         selected_story(40, True)
-        assert re.search(r"Page 2  $", app.text(), re.M)
+        assert re.search(r"Page 2  (?:$|  DISCUSSION PREVIEW)", app.text(), re.M)
         capture("20-feed-previous-edge")
         app.key(right)
         selected_story(41, False)
-        assert re.search(r"Page 3  $", app.text(), re.M)
+        assert re.search(r"Page 3  (?:$|  DISCUSSION PREVIEW)", app.text(), re.M)
         capture("21-feed-next-edge")
         app.key(right)
         selected_story(51, True)

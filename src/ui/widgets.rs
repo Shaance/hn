@@ -170,6 +170,7 @@ pub fn render_help(f: &mut Frame, theme: Theme, in_comments: bool, opened: Optio
                     ("J/K", "Scroll"),
                     ("M", "Settings"),
                     ("Tab/Shift-Tab", "Sources"),
+                    ("1–9", "Open source"),
                     ("Enter", "Open"),
                     ("Esc", "Back"),
                 ],
@@ -178,6 +179,7 @@ pub fn render_help(f: &mut Frame, theme: Theme, in_comments: bool, opened: Optio
                 "STORY",
                 &[
                     ("o", "Article"),
+                    ("w", "Zoom pane"),
                     ("O", "Browser"),
                     ("L", "Links"),
                     ("s", "Save/unsave"),
@@ -217,6 +219,9 @@ pub(crate) fn render_feed_help(
         ("c", "Comments"),
         ("s", "Save/unsave"),
         ("r", "Refresh/retry"),
+        ("w", "Toggle preview"),
+        (",", "Reader settings"),
+        ("M", "Summary settings"),
     ]);
     render_key_groups(
         f,
@@ -354,7 +359,7 @@ pub fn hint_line(
 }
 
 pub(crate) fn feed_arrow_hint(width: u16, app: &App) -> Option<&'static str> {
-    (super::stories::feed_columns(width) == 2).then(|| {
+    (super::stories::feed_columns(width, app.display.prefs.list_only) == 2).then(|| {
         if app.snapshot.is_some() || app.displayed_story_context().0 == crate::app::StoryType::Saved
         {
             "column"
@@ -390,12 +395,21 @@ pub fn render_stories_status(area: Rect, app: &App, _tick: usize) -> Paragraph<'
             hints.push(("j", "next page"));
         }
     }
-    hints.extend([("c", "discussion"), ("q", "quit")]);
+    if area.width >= 106 {
+        hints.push(("w", "preview"));
+    }
+    hints.extend([
+        ("M", "summaries"),
+        (",", "settings"),
+        ("c", "discussion"),
+        ("q", "quit"),
+    ]);
     let line = hint_line(
         theme,
         &hints,
         notice
             .as_deref()
+            .or(app.display.error.as_deref())
             .or(app.error().filter(|_| !app.stories.is_empty()))
             .map(|s| (s, theme.error)),
         area.width,

@@ -1,11 +1,11 @@
 //! Stories list view rendering
 
-use crate::app::{App, StoryType, SELECTION_GLIDE};
+use crate::app::{display::TABS, App, StoryType, SELECTION_GLIDE};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
+    widgets::{Block, Borders, List, ListItem, Paragraph},
     Frame,
 };
 use tachyonfx::{fx, ColorSpace, Interpolation};
@@ -16,13 +16,90 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Feed switch motion: 110ms dip out + 160ms dip in on the list, 160ms tab color ease.
-const FEED_DIP_OUT: Duration = Duration::from_millis(110);
-const FEED_DIP_IN: Duration = Duration::from_millis(160);
 const FEED_TAB_EASE: Duration = Duration::from_millis(160);
 
-pub(crate) fn feed_columns(width: u16) -> usize {
-    if width >= 160 {
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Grid {
+    pub list: Rect,
+    pub preview: Rect,
+    pub sky: Rect,
+    pub stride: usize,
+    pub columns: usize,
+}
+impl Grid {
+    pub fn measure(app: &App, area: Rect) -> Self {
+        let prefs = app.display.prefs;
+        let w = area.width;
+        let h = area.height;
+        let visible = !prefs.list_only && w >= 106 && h >= 18 && !app.stories.is_empty();
+        let width = if !visible {
+            w
+        } else if w >= 160 {
+            (w as u32 * 63 / 100) as u16
+        } else {
+            w / 2
+        };
+        let top = u16::from(h >= 7);
+        let sky_band = if app.theme().sky() && prefs.sky != 2 && w >= 50 && h >= 34 {
+            (h - 31).min(8)
+        } else {
+            0
+        };
+        Self {
+            list: Rect::new(
+                0,
+                top + 2 + sky_band,
+                width,
+                h.saturating_sub(top + 4 + sky_band),
+            ),
+            preview: Rect::new(width, top, w - width, h.saturating_sub(top + 2)),
+            // Reserve the last row of the landscape for space above the first story.
+            sky: Rect::new(0, top + 2, width, sky_band.saturating_sub(1)),
+            stride: if prefs.compact || h < 20 {
+                2
+            } else if h >= 38 {
+                4
+            } else {
+                3
+            },
+            columns: feed_columns(w, prefs.list_only),
+        }
+    }
+    pub fn cells(&self) -> [Rect; 2] {
+        if self.columns == 1 {
+            return [self.list, Rect::default()];
+        }
+        let [left, _, right] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ])
+        .areas(self.list);
+        [left, right]
+    }
+    fn visible_rows(&self) -> usize {
+        // The last visible story can omit its blank spacer.
+        (usize::from(self.list.height) + usize::from(self.stride > 2)) / self.stride
+    }
+
+    pub fn hit(&self, app: &App, x: u16, y: u16) -> Option<usize> {
+        let column = self
+            .cells()
+            .iter()
+            .position(|rect| rect.contains((x, y).into()))?;
+        let dy = usize::from(y - self.list.y);
+        let split = app.stories.len().div_ceil(self.columns);
+        let row = app.story_scroll + dy / self.stride;
+        let index = row + column * split;
+        (dy / self.stride < self.visible_rows()
+            && dy % self.stride < if self.stride == 4 { 3 } else { 2 }
+            && row < split
+            && index < app.stories.len())
+        .then_some(index)
+    }
+}
+pub(crate) fn feed_columns(width: u16, list_only: bool) -> usize {
+    if width >= 160 || (list_only && width >= 106) {
         2
     } else {
         1
@@ -31,6 +108,9 @@ pub(crate) fn feed_columns(width: u16) -> usize {
 
 /// Render the stories view
 pub fn render(f: &mut Frame, app: &mut App, tick: usize) {
+    render_grid(f, app, tick, Grid::measure(app, f.area()));
+}
+pub(super) fn render_grid(f: &mut Frame, app: &mut App, tick: usize, grid: Grid) {
     // Leave room for both chrome bars and at least one complete story.
     let padding = u16::from(f.area().height >= 7);
     let area = Rect {
@@ -47,29 +127,23 @@ pub fn render(f: &mut Frame, app: &mut App, tick: usize) {
         ])
         .split(area);
 
-    // Feed switch: during the out-phase the outgoing list is swapped in so it
-    // fades through the chrome color; the in-phase then fades the new list in,
-    // so the new content never pops in at full brightness.
-    let now = Instant::now();
-    let dip = app
-        .feed_switched
-        .filter(|_| app.theme().motion)
-        .map(|(start, _)| now.saturating_duration_since(start))
-        .filter(|elapsed| *elapsed < FEED_DIP_OUT + FEED_DIP_IN);
-    let mut swapped_outgoing = false;
-    if let (Some(elapsed), Some(outgoing)) = (dip, &mut app.outgoing_feed) {
-        if elapsed < FEED_DIP_OUT {
-            std::mem::swap(&mut app.stories, &mut outgoing.0);
-            std::mem::swap(&mut app.selected_index, &mut outgoing.1);
-            std::mem::swap(&mut app.story_scroll, &mut outgoing.2);
-            swapped_outgoing = true;
-        }
+    // The painted rows and input always describe the destination.
+
+    render_title(
+        f,
+        Rect {
+            width: grid.list.width,
+            ..chunks[0]
+        },
+        app,
+        tick,
+    );
+    if !grid.sky.is_empty() {
+        super::landscape::alpine(f.buffer_mut(), grid.sky, tick, app);
     }
 
-    render_title(f, chunks[0], app, tick);
-
     if !app.stories.is_empty() {
-        render_stories_list(f, chunks[1], app);
+        render_stories_list(f, grid, app);
     } else {
         let theme = app.theme();
         let mut lines = if app.is_loading() {
@@ -117,32 +191,18 @@ pub fn render(f: &mut Frame, app: &mut App, tick: usize) {
         f.render_widget(Paragraph::new(lines).alignment(Alignment::Center), area);
     }
 
-    if swapped_outgoing {
-        if let Some(outgoing) = &mut app.outgoing_feed {
-            std::mem::swap(&mut app.stories, &mut outgoing.0);
-            std::mem::swap(&mut app.selected_index, &mut outgoing.1);
-            std::mem::swap(&mut app.story_scroll, &mut outgoing.2);
-        }
-    }
-    if let Some(elapsed) = dip {
-        let scrim = app.theme().scrim.fg.unwrap();
-        if elapsed < FEED_DIP_OUT {
-            fx::fade_to_fg(scrim, (110, Interpolation::QuadIn))
-                .with_color_space(ColorSpace::Rgb)
-                .process(elapsed.into(), f.buffer_mut(), chunks[1]);
+    if let Some((start, _)) = app.feed_switched {
+        let elapsed = start.elapsed();
+        if elapsed >= FEED_TAB_EASE || !app.theme().motion {
+            app.feed_switched = None;
         } else {
-            fx::fade_from_fg(scrim, (160, Interpolation::QuadOut))
+            fx::fade_from_fg(app.theme().scrim.fg.unwrap(), (160, Interpolation::QuadOut))
                 .with_color_space(ColorSpace::Rgb)
-                .process((elapsed - FEED_DIP_OUT).into(), f.buffer_mut(), chunks[1]);
+                .process(elapsed.into(), f.buffer_mut(), grid.list);
         }
-    }
-    if app.feed_switched.is_some_and(|(start, _)| {
-        now.saturating_duration_since(start) >= FEED_DIP_OUT + FEED_DIP_IN
-    }) {
-        app.feed_switched = None;
-        app.outgoing_feed = None;
     }
 
+    super::preview::paint(f, grid.preview, app);
     let status = widgets::render_stories_status(chunks[2], app, tick);
     f.render_widget(status, chunks[2]);
 
@@ -163,7 +223,11 @@ fn render_title(f: &mut Frame, area: Rect, app: &App, tick: usize) {
     let theme = app.theme();
     let mut tabs = vec![
         Span::raw(" "),
-        Span::styled(" Y ", theme.brand),
+        if area.width >= 50 && f.area().height >= 39 && theme.sky() && app.display.prefs.sky != 2 {
+            Span::raw("   ")
+        } else {
+            Span::styled("HN ", theme.brand)
+        },
         Span::raw("  "),
     ];
     // Feed switch: the newly active tab eases dim → accent while the previous
@@ -181,36 +245,13 @@ fn render_title(f: &mut Frame, area: Rect, app: &App, tick: usize) {
             )
         })
         .filter(|(elapsed, _, _)| *elapsed < FEED_TAB_EASE);
-    for (idx, story_type) in [
-        StoryType::Top,
-        StoryType::New,
-        StoryType::Best,
-        StoryType::Saved,
-    ]
-    .iter()
-    .enumerate()
-    {
+    for (idx, story_type) in TABS.iter().enumerate() {
         if idx > 0 {
             tabs.push(Span::raw("   "));
         }
         let active = *story_type == display_type;
         let mut number_style = if active { theme.accent } else { theme.dim };
-        let mut name_style = if active {
-            theme
-                .accent
-                .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
-        } else {
-            theme.dim
-        };
         if let Some((_, prev, alpha)) = tab_ease {
-            // Colors ease over the whole window, but bold/underline are binary:
-            // hand them over at the midpoint so the emphasis doesn't teleport
-            // while the colors are still crossing.
-            let emphasized = if active {
-                alpha >= 0.5
-            } else {
-                *story_type == prev && alpha < 0.5
-            };
             if active {
                 number_style = Style::default().fg(lerp_color(
                     theme.dim.fg.unwrap(),
@@ -224,12 +265,12 @@ fn render_title(f: &mut Frame, area: Rect, app: &App, tick: usize) {
                     alpha,
                 ));
             }
-            if emphasized {
-                name_style = number_style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
-            } else if active || *story_type == prev {
-                name_style = number_style;
-            }
         }
+        let name_style = if active {
+            number_style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+        } else {
+            number_style
+        };
         tabs.push(Span::styled(format!("{} ", idx + 1), number_style));
         tabs.push(Span::styled(story_type.display_name(), name_style));
     }
@@ -282,13 +323,14 @@ fn render_title(f: &mut Frame, area: Rect, app: &App, tick: usize) {
 }
 
 /// Render the list of stories
-fn render_stories_list(f: &mut Frame, area: Rect, app: &mut App) {
+fn render_stories_list(f: &mut Frame, grid: Grid, app: &mut App) {
+    let area = grid.list;
     if area.is_empty() {
         return;
     }
 
     let count = app.stories.len();
-    let columns = feed_columns(area.width);
+    let columns = grid.columns;
     let split = count.div_ceil(columns);
     let now = Instant::now();
     let glide = app
@@ -304,16 +346,7 @@ fn render_stories_list(f: &mut Frame, area: Rect, app: &mut App) {
         app.selection_glide = None;
     }
 
-    if columns == 1 {
-        app.update_story_scroll(usize::from(area.height));
-        app.story_scroll =
-            render_story_column(f, area, app, 0..count, Some(app.story_scroll), glide);
-        return;
-    }
-
-    // Fit whole stories, allowing the last visible story to omit its blank spacer.
-    let gap = usize::from(f.area().height >= 30);
-    let visible_rows = (usize::from(area.height) + gap) / (2 + gap);
+    let visible_rows = grid.visible_rows();
     let selected_row = app.selected_index % split;
     let offset = app
         .story_scroll
@@ -324,43 +357,66 @@ fn render_stories_list(f: &mut Frame, area: Rect, app: &mut App) {
         .min(split.saturating_sub(visible_rows));
     app.story_scroll = offset;
 
-    let [left, rule, right] = Layout::horizontal([
-        Constraint::Fill(1),
-        Constraint::Length(1),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
-    f.render_widget(
-        Block::default()
-            .borders(Borders::LEFT)
-            .border_style(app.theme().line),
-        rule,
-    );
+    let [left, right] = grid.cells();
+    if grid.columns == 2 {
+        let rule = Rect::new(left.right(), area.y, 1, area.height);
+        f.render_widget(
+            Block::default()
+                .borders(Borders::LEFT)
+                .border_style(app.theme().line),
+            rule,
+        );
+    }
     for (column_area, range) in [(left, 0..split), (right, split..count)] {
         let first = (range.start + offset).min(range.end);
         let end = (first + visible_rows).min(range.end);
-        render_story_column(f, column_area, app, first..end, None, glide);
+        if first < end {
+            render_story_column(f, column_area, app, first..end, grid.stride, glide);
+        }
     }
 }
 
-/// Render the slice assigned to one column. The single-column feed lets ListState
-/// manage its offset, while wide columns receive the already-clipped shared viewport.
+fn shorten(text: &str, width: usize) -> String {
+    if Span::raw(text).width() <= width {
+        return text.to_owned();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut s = String::new();
+    for ch in text.chars() {
+        s.push(ch);
+        if Span::raw(&s).width() >= width {
+            s.pop();
+            break;
+        }
+    }
+    s.push('…');
+    s
+}
+/// Render the visible slice of a column, keeping metadata on a complete row.
 fn render_story_column(
     f: &mut Frame,
     area: Rect,
     app: &App,
     indices: Range<usize>,
-    list_offset: Option<usize>,
+    stride: usize,
     glide: Option<f32>,
-) -> usize {
+) {
     let (display_type, display_page) = app.displayed_story_context();
     let list_style = if app.is_loading() {
         app.theme().dim.add_modifier(Modifier::DIM)
     } else {
         Style::default()
     };
+    let gutter = if area.right() < f.area().right() {
+        2
+    } else {
+        0
+    };
     let gliding = glide.is_some();
     let mut flash_cell = None;
+    let mut selected_height = 2;
     let items: Vec<ListItem> = indices
         .clone()
         .map(|idx| {
@@ -384,22 +440,21 @@ fn render_story_column(
                 ""
             };
             let rank = format!("{global_idx:>3}  ");
-            let title_width = usize::from(area.width)
-                .saturating_sub(2 + rank.len() + Span::raw(bookmark).width());
-            let mut title = story.title.clone();
-            if Span::raw(&title).width() > title_width {
-                title.clear();
-                if title_width > 0 {
-                    for ch in story.title.chars() {
-                        title.push(ch);
-                        if Span::raw(&title).width() + 1 > title_width {
-                            title.pop();
-                            break;
-                        }
+            let space = usize::from(area.width).saturating_sub(2 + rank.len() + gutter);
+            let title_width = space.saturating_sub(Span::raw(bookmark).width());
+            let mut title = story.title.as_str();
+            let mut second = None;
+            if stride == 4 && Span::raw(title).width() > title_width {
+                let rows = textwrap::wrap(title, title_width.max(1));
+                if let Some(first) = rows.first() {
+                    let split = first.len().min(title.len());
+                    if title.is_char_boundary(split) {
+                        second = Some(shorten(title[split..].trim_start(), title_width));
+                        title = &title[..split];
                     }
-                    title.push('…');
                 }
             }
+            let title = shorten(title, title_width);
             if !bookmark.is_empty() && app.save_flash.is_some_and(|(id, _)| id == story.id) {
                 let x = area.x + 2 + rank.len() as u16 + Span::raw(&title).width() as u16 + 1;
                 flash_cell = Some((idx, x, story.id));
@@ -418,7 +473,23 @@ fn render_story_column(
                 Span::styled(bookmark, theme.accent),
             ])];
 
-            // Second line: metadata
+            if let Some(next) = second {
+                lines.push(Line::from(vec![
+                    indicator.clone(),
+                    Span::raw("     "),
+                    Span::styled(
+                        next,
+                        if is_selected {
+                            theme.fg.add_modifier(Modifier::BOLD)
+                        } else {
+                            theme.fg
+                        },
+                    ),
+                ]));
+                if is_selected {
+                    selected_height = 3;
+                }
+            }
             let comment_str = match story.comments {
                 Some(1) => "1 comment".to_string(),
                 Some(n) => format!("{n} comments"),
@@ -430,43 +501,56 @@ fn render_story_column(
                 .and_then(|url| url.host_str().map(str::to_owned))
                 .filter(|host| host != "news.ycombinator.com")
                 .unwrap_or_else(|| "HN discussion".into());
-            lines.push(Line::from(vec![
-                indicator,
-                Span::raw("     "),
-                Span::styled(
-                    format!("{host} · {} · {} points · ", story.author, story.score),
-                    theme.dim,
-                ),
-                Span::styled(comment_str, theme.fg),
-                Span::styled(format!(" · {}", story.time_ago), theme.dim),
-            ]));
-
-            if f.area().height >= 30 && idx + 1 < indices.end {
-                lines.push(Line::from(""));
+            let details = format!("{host} · {} · {} points · ", story.author, story.score);
+            if details.chars().count() + comment_str.len() + story.time_ago.len() + 3 <= space {
+                lines.push(Line::from(vec![
+                    indicator,
+                    Span::raw("     "),
+                    Span::styled(details, theme.dim),
+                    Span::styled(comment_str, theme.fg),
+                    Span::styled(format!(" · {}", story.time_ago), theme.dim),
+                ]));
+            } else {
+                let stats = format!(
+                    "  {} · {} pts · {}",
+                    story.time_ago, story.score, comment_str
+                );
+                let stats = if stats.len() + host.len() > space {
+                    format!(
+                        "  {} · {} pts · {} ↳",
+                        story.time_ago,
+                        story.score,
+                        story.comments.unwrap_or_default()
+                    )
+                } else {
+                    stats
+                };
+                let room = space.saturating_sub(Span::raw(&stats).width());
+                let host = shorten(host.trim_start_matches("www."), room);
+                lines.push(Line::from(vec![
+                    indicator,
+                    Span::raw("     "),
+                    Span::styled(format!("{host:room$}"), theme.lilac()),
+                    Span::styled(stats, theme.dim),
+                ]));
             }
-
+            if idx + 1 < indices.end {
+                lines.resize(stride, Line::raw(""));
+            }
             ListItem::new(lines)
         })
         .collect();
 
     let list = List::new(items).style(list_style);
 
-    let mut state = ListState::default();
-    if let Some(offset) = list_offset {
-        state = state
-            .with_selected(Some(app.selected_index))
-            .with_offset(offset);
-    }
-
-    f.render_stateful_widget(list, area, &mut state);
+    f.render_widget(list, area);
     // Apply after text rendering, which resets continuation cells of wide characters.
-    let stride = if f.area().height >= 30 { 3 } else { 2 };
-    let first = indices.start + state.offset();
+    let first = indices.start;
     if indices.contains(&app.selected_index) {
         let position = glide.unwrap_or(app.selected_index as f32);
         let row = ((position - first as f32) * stride as f32).round().max(0.0) as u16;
-        let y = area.y + row;
-        let selected = Rect::new(area.x, y, area.width, 2).intersection(area);
+        let y = area.y.saturating_add(row);
+        let selected = Rect::new(area.x, y, area.width, selected_height).intersection(area);
         f.buffer_mut().set_style(selected, app.theme().sel);
         if gliding && !selected.is_empty() {
             f.buffer_mut()
@@ -478,7 +562,6 @@ fn render_story_column(
         let cell = Rect::new(x, y, 1, 1).intersection(area);
         app.render_save_flash(f.buffer_mut(), cell, id);
     }
-    state.offset()
 }
 
 /// Interpolate two colors; non-RGB colors fall back to the target.

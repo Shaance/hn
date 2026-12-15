@@ -11,10 +11,8 @@ use crate::{
     HackerNewsCliService, HackerNewsCliServiceImpl,
 };
 use anyhow::Result;
-use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
+use crossterm::event::{Event, EventStream, KeyCode, MouseEvent, MouseEventKind};
 use futures::StreamExt;
-use ratatui::{backend::CrosstermBackend, Terminal};
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -23,6 +21,11 @@ use tokio::time::sleep_until;
 /// Messages sent from async tasks to the main loop
 #[derive(Debug)]
 pub enum AppMessage {
+    Preview {
+        id: i32,
+        generation: u64,
+        result: Result<(Vec<crate::app::Comment>, usize)>,
+    },
     Stories {
         story_type: StoryType,
         page: u32,
@@ -32,7 +35,7 @@ pub enum AppMessage {
     Comments {
         story_id: i32,
         view_generation: u64,
-        result: Result<Vec<crate::app::Comment>>,
+        result: Result<Box<crate::app::Discussion>>,
     },
     // The same item-fetch response also carries an individual citation lookup.
     CommentChildren {
@@ -61,7 +64,7 @@ pub(crate) fn next_deadline(
 }
 
 pub async fn run_app(
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: &mut crate::terminal_session::Screen,
     app: &mut App,
     tx: mpsc::UnboundedSender<AppMessage>,
     rx: &mut mpsc::UnboundedReceiver<AppMessage>,
@@ -69,7 +72,16 @@ pub async fn run_app(
     bookmark_path: &mut Option<PathBuf>,
     summaries: &mut reader::Reader,
 ) -> Result<()> {
-    let mut events = EventStream::new();
+    let mut events = EventStream::new().filter(|event| {
+        futures::future::ready(!matches!(
+            event,
+            Ok(Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved | MouseEventKind::Drag(_),
+                ..
+            }))
+        ))
+    });
+    let mut workspace = crate::ui::workspace::Workspace::new(app);
     let started = Instant::now();
     const FRAME_MS: u64 = 80;
     let apply = |app: &mut App, reader: &reader::Reader, message| {
@@ -95,11 +107,7 @@ pub async fn run_app(
         }
         let frame = (started.elapsed().as_millis() / u128::from(FRAME_MS)) as u64;
         let drawn = terminal.draw(|f| {
-            if summaries.is_open() {
-                summaries.render(f, app, frame as usize);
-            } else {
-                crate::ui::render(f, app, frame as usize);
-            }
+            workspace.draw(f, app, summaries, frame as usize);
             if let Some(notice) = app.preview_notice {
                 crate::ui::widgets::render_modal(
                     f,
@@ -123,6 +131,8 @@ pub async fn run_app(
         })?;
 
         let feed_width = drawn.area.width;
+        let preview = workspace.preview(app, summaries);
+        app.preview.follow(preview, &service, &tx);
 
         // Input and app results wake immediately; only polled work needs a timer.
         let now = Instant::now();
@@ -130,8 +140,16 @@ pub async fn run_app(
             now,
             started,
             app.has_active_motion(now) || summaries.has_active_motion(now),
-            app.has_pending_work() || summaries.has_pending_work(),
-        );
+            app.has_pending_work()
+                || summaries.has_pending_work()
+                || workspace.sky
+                || workspace.starting(),
+        )
+        .or_else(|| {
+            workspace
+                .web_visible()
+                .then(|| now + Duration::from_secs(1))
+        });
         let event = tokio::select! {
             event = events.next() => {
                 let Some(event) = event else { break };
@@ -146,55 +164,51 @@ pub async fn run_app(
             }
         };
 
-        match event {
-            Event::Key(key) if key.kind == KeyEventKind::Press => {
-                let key = key.code;
-                if app.preview_notice.take().is_some() {
-                    continue;
+        if let Some(key) = workspace.input(event, app, summaries) {
+            if app.preview_notice.take().is_some() {
+                continue;
+            }
+            if reader_actions::handle(
+                summaries,
+                app,
+                key,
+                tx.clone(),
+                service.clone(),
+                bookmark_path,
+            )
+            .await?
+            {
+                continue;
+            }
+            if app.show_links {
+                handle_link_key(app, key);
+                continue;
+            }
+            // Handle key based on current view
+            match &app.view {
+                View::Stories => {
+                    handle_feed_key(
+                        app,
+                        key,
+                        feed_width,
+                        tx.clone(),
+                        service.clone(),
+                        bookmark_path,
+                    )
+                    .await?;
                 }
-                if reader_actions::handle(
-                    summaries,
-                    app,
-                    key,
-                    tx.clone(),
-                    service.clone(),
-                    bookmark_path,
-                )
-                .await?
-                {
-                    continue;
-                }
-                if app.show_links {
-                    handle_link_key(app, key);
-                    continue;
-                }
-                // Handle key based on current view
-                match &app.view {
-                    View::Stories => {
-                        handle_feed_key(
-                            app,
-                            key,
-                            feed_width,
-                            tx.clone(),
-                            service.clone(),
-                            bookmark_path,
-                        )
-                        .await?;
-                    }
-                    View::Comments { .. } => {
-                        let action = handle_comments_key(key);
-                        handle_comment_action(
-                            app,
-                            action,
-                            tx.clone(),
-                            service.clone(),
-                            bookmark_path.as_deref(),
-                        )
-                        .await?;
-                    }
+                View::Comments { .. } => {
+                    let action = handle_comments_key(key);
+                    handle_comment_action(
+                        app,
+                        action,
+                        tx.clone(),
+                        service.clone(),
+                        bookmark_path.as_deref(),
+                    )
+                    .await?;
                 }
             }
-            _ => {}
         }
 
         // Check if we should quit
@@ -214,7 +228,8 @@ async fn handle_feed_key(
     service: HackerNewsCliServiceImpl,
     bookmark_path: &mut Option<PathBuf>,
 ) -> Result<()> {
-    if crate::ui::stories::feed_columns(width) == 2 && matches!(key, KeyCode::Left | KeyCode::Right)
+    if crate::ui::stories::feed_columns(width, app.display.prefs.list_only) == 2
+        && matches!(key, KeyCode::Left | KeyCode::Right)
     {
         if app.move_across_feed(key == KeyCode::Right) {
             request_stories(app, tx, service, false);
@@ -281,7 +296,9 @@ pub(crate) async fn handle_story_action(
 
                 // Fetch comments
                 tokio::spawn(async move {
-                    let result = service.fetch_top_level_comments(story_id).await;
+                    let result = App::fetch_discussion(&service, story_id, None)
+                        .await
+                        .map(Box::new);
                     let _ = tx.send(AppMessage::Comments {
                         story_id,
                         view_generation,
@@ -291,6 +308,7 @@ pub(crate) async fn handle_story_action(
             }
         }
         StoryAction::Refresh => {
+            app.preview.refresh();
             if app.story_type == StoryType::Saved {
                 *bookmark_path = crate::bookmarks::reload(app);
                 app.show_saved_stories();
@@ -386,7 +404,9 @@ pub(crate) async fn handle_comment_action(
             if let View::Comments { story_id, .. } = app.view {
                 let (view_generation, open) = app.begin_comment_refresh();
                 tokio::spawn(async move {
-                    let result = App::fetch_comment_refresh(&service, story_id, &open).await;
+                    let result = App::fetch_discussion(&service, story_id, Some(&open))
+                        .await
+                        .map(Box::new);
                     let _ = tx.send(AppMessage::Comments {
                         story_id,
                         view_generation,
@@ -454,6 +474,13 @@ pub(crate) fn spawn_comment_request(
 /// Apply a current response and return any reply request discovered by a citation lookup.
 pub(crate) fn handle_app_message(app: &mut App, msg: AppMessage) -> Option<CommentRequest> {
     match msg {
+        AppMessage::Preview {
+            id,
+            generation,
+            result,
+        } => {
+            app.preview.finish(id, generation, result);
+        }
         AppMessage::Stories {
             story_type,
             page,
@@ -483,7 +510,7 @@ pub(crate) fn handle_app_message(app: &mut App, msg: AppMessage) -> Option<Comme
             }
 
             match result {
-                Ok(comments) => app.set_comments(comments),
+                Ok(load) => app.apply_discussion(*load),
                 Err(e) => app.apply_comment_error(format!("Failed to load comments: {e}")),
             }
         }
@@ -528,7 +555,7 @@ pub(crate) fn handle_link_key(app: &mut App, key: KeyCode) {
         }
         KeyCode::Char('k') | KeyCode::Up => app.link_cursor = app.link_cursor.saturating_sub(1),
         KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('L') => app.show_links = false,
-        KeyCode::Enter | KeyCode::Char('o') => {
+        KeyCode::Enter | KeyCode::Char('o' | 'O') => {
             if let Some(url) = links.get(app.link_cursor) {
                 if let Err(error) = open_story_url(url, 0) {
                     app.set_comment_error(error.to_string());

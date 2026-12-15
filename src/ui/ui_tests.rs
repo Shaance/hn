@@ -184,13 +184,13 @@ fn feed_selection_has_full_width_tint_and_preserves_roles() {
 }
 
 #[test]
-fn feed_at_80_by_24_shows_nine_stories_and_whole_hints() {
+fn feed_at_80_by_24_shows_six_spaced_stories_and_whole_hints() {
     let mut app = feed();
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|f| render(f, &mut app, 0)).unwrap();
     let buffer = terminal.backend().buffer();
-    for rank in 1..=9 {
-        let y = 1 + 2 * rank;
+    for rank in 1..=6 {
+        let y = 3 * rank;
         let field: String = (2..5).map(|x| buffer[(x, y)].symbol()).collect();
         assert_eq!(
             field.trim(),
@@ -201,7 +201,7 @@ fn feed_at_80_by_24_shows_nine_stories_and_whole_hints() {
     let footer: String = (0..80).map(|x| buffer[(x, 23)].symbol()).collect();
     assert_eq!(
         footer.trim_end(),
-        "  j/k move   Enter read   1–4 feeds   s save   ? keys   n/p page"
+        "  j/k move   Enter read   1–4 feeds   s save   ? keys   n/p page   M summaries"
     );
     assert_eq!(buffer[(47, 23)].fg, app.theme().accent.fg.unwrap());
     assert_eq!(buffer[(49, 23)].fg, app.theme().dim.fg.unwrap());
@@ -512,9 +512,9 @@ fn tiny_help_keeps_the_overflow_marker() {
 fn overflowing_help_compacts_then_ends_with_more_keys_in_dim() {
     let theme = crate::theme::Theme::TRUE_DARK;
     for (height, heading, overflow) in [
-        (31, true, false),
+        (33, true, false),
+        (30, false, false),
         (28, false, false),
-        (26, false, false),
         (12, false, true),
     ] {
         let mut terminal = Terminal::new(TestBackend::new(40, height)).unwrap();
@@ -577,8 +577,8 @@ fn selection_highlight_glides_110ms_then_snaps() {
     assert!(!app.has_active_motion(Instant::now()));
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
     let b = frame.buffer;
-    assert_eq!(b[(0, 9)].bg, sel_bg, "highlight lands on the selected row");
-    assert_eq!(b[(0, 9)].symbol(), "▎");
+    assert_eq!(b[(0, 12)].bg, sel_bg, "highlight lands on the selected row");
+    assert_eq!(b[(0, 12)].symbol(), "▎");
     assert!(app.selection_glide.is_none(), "a finished glide must clear");
 }
 
@@ -621,7 +621,7 @@ fn selection_glide_disabled_without_motion() {
 }
 
 #[test]
-fn feed_switch_dips_the_list_and_eases_the_tab_color() {
+fn feed_switch_immediately_targets_the_new_list_and_eases_the_tab_color() {
     use crate::app::StoryType;
     use ratatui::style::Color;
     use std::time::{Duration, Instant};
@@ -657,37 +657,14 @@ fn feed_switch_dips_the_list_and_eases_the_tab_color() {
         theme.scrim.fg.unwrap(),
     );
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
-    // Mid out-phase: 55ms into the 110ms dip, the OLD list is still rendered
-    // (fading toward scrim) — the new list must not pop in at full brightness.
+    // During the fade a click must act on the story that is already visible.
     app.feed_switched = Some((Instant::now() - Duration::from_millis(55), prev));
-    app.outgoing_feed = Some((
-        (1..=12)
-            .map(|id| crate::HNCLIItem {
-                id,
-                title: format!("Old {id}"),
-                url: "https://example.com".into(),
-                author: "reader".into(),
-                time: String::new(),
-                time_ago: "2h".into(),
-                score: 10,
-                text: String::new(),
-                links: vec![],
-                comments: Some(2),
-            })
-            .collect(),
-        0,
-        0,
-    ));
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
-    let text = buffer_text(frame.buffer);
-    assert!(
-        text.contains("Old 1"),
-        "out-phase must render the outgoing list"
-    );
-    assert!(
-        !text.contains("Story 20"),
-        "new list must not pop in during the out-phase"
-    );
+    let index = super::stories::Grid::measure(&app, frame.area)
+        .hit(&app, 7, 3)
+        .unwrap();
+    assert_eq!(app.stories[index].id, 20);
+    assert!(buffer_text(frame.buffer).contains("Story 20"));
     let cell = frame.buffer[(2, 3)].fg;
     assert_ne!(cell, dim, "list must be mid-dip");
     assert!(
@@ -701,24 +678,13 @@ fn feed_switch_dips_the_list_and_eases_the_tab_color() {
         buffer_text(frame.buffer).contains("Story 20"),
         "in-phase renders the new list"
     );
-    // Bold/underline hand over at the ease midpoint, not instantly: at 40ms
-    // (alpha < 0.5) the old tab is still emphasized, at 120ms (alpha >= 0.5)
-    // the new one is.
     use ratatui::style::Modifier;
-    app.feed_switched = Some((Instant::now() - Duration::from_millis(40), prev));
-    let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
-    assert!(
-        frame.buffer[(24, 1)]
-            .modifier
-            .contains(Modifier::UNDERLINED),
-        "old tab keeps the underline before the midpoint"
-    );
-    assert!(
-        !frame.buffer[(16, 1)]
-            .modifier
-            .contains(Modifier::UNDERLINED),
-        "new tab must not be underlined before the midpoint"
-    );
+    assert!(frame.buffer[(16, 1)]
+        .modifier
+        .contains(Modifier::UNDERLINED));
+    assert!(!frame.buffer[(24, 1)]
+        .modifier
+        .contains(Modifier::UNDERLINED));
     app.feed_switched = Some((Instant::now() - Duration::from_millis(120), prev));
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
     assert!(
@@ -741,7 +707,7 @@ fn feed_switch_dips_the_list_and_eases_the_tab_color() {
         fg != dim && fg != accent && between(fg, dim, accent)
     });
     assert!(eased, "the active tab must be mid color-ease");
-    // Past 270ms the list is back and the switch state clears.
+    // Past 160ms the list is back and the switch state clears.
     app.feed_switched = Some((Instant::now() - Duration::from_millis(300), prev));
     assert!(!app.has_active_motion(Instant::now()));
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
@@ -898,7 +864,7 @@ fn page_advance_blocked_during_same_page_refresh_but_selection_still_moves() {
 }
 
 #[test]
-fn g_G_jump_to_page_edges_without_glide() {
+fn jump_to_page_edges_without_glide() {
     let mut app = feed();
     app.next_story();
     assert!(app.selection_glide.is_some(), "j starts a glide");
@@ -967,7 +933,8 @@ fn wide_feed_draws_the_save_flash_in_the_right_column() {
     let mut terminal = Terminal::new(TestBackend::new(160, 30)).unwrap();
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
     let star = position(frame.buffer, "★");
-    assert!(star.0 > 80);
+    let columns = super::stories::Grid::measure(&app, frame.area).cells();
+    assert!(columns[1].contains(star.into()));
     assert_eq!(frame.buffer[star].fg, app.theme().accent.fg.unwrap());
     app.save_flash = Some((7, std::time::Instant::now()));
     let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
@@ -1065,5 +1032,64 @@ fn wide_feed_and_saved_show_contextual_arrow_hints() {
         let text = buffer_text(frame.buffer);
         assert!(text.contains(&format!("←/→  {label}")));
         assert_eq!(text.contains("←/→  column / page"), feed == StoryType::Best);
+    }
+}
+
+#[test]
+fn resize_and_reader_prefs_keep_clicks_on_the_painted_story() {
+    use crate::reader::Reader;
+    use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut app = feed();
+    let mut r = Reader::default();
+    let mut workspace = super::workspace::Workspace::default();
+    for (w, h, id, preview) in [(168, 52, 9, true), (80, 24, 4, false), (120, 36, 5, true)] {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        let frame = terminal
+            .draw(|f| workspace.draw(f, &mut app, &mut r, 0))
+            .unwrap();
+        assert_eq!(workspace.preview(&app, &r).is_some(), preview);
+        let (column, row) = position(frame.buffer, &format!("Story {id}"));
+        let click = Event::Mouse(MouseEvent {
+            column,
+            row,
+            kind: MouseEventKind::Down(MouseButton::Left),
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(workspace.input(click.clone(), &mut app, &mut r), None);
+        assert_eq!(app.selected_story().unwrap().id, id);
+        assert_eq!(
+            workspace.input(click, &mut app, &mut r),
+            Some(KeyCode::Enter)
+        );
+    }
+    workspace.input(Event::Key(KeyCode::Char('w').into()), &mut app, &mut r);
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal
+        .draw(|f| workspace.draw(f, &mut app, &mut r, 1))
+        .unwrap();
+    assert_eq!(workspace.preview(&app, &r), None);
+    assert_eq!(app.selected_story().unwrap().id, 5);
+    assert!(!r.is_open());
+}
+
+#[test]
+fn blank_space_below_the_last_painted_story_is_inert() {
+    let app = feed();
+    let grid = super::stories::Grid::measure(&app, ratatui::layout::Rect::new(0, 0, 80, 24));
+    assert_eq!(grid.hit(&app, 8, 19), Some(5));
+    assert_eq!(grid.hit(&app, 8, 21), None);
+}
+
+#[test]
+fn wide_feed_leaves_a_clear_row_under_the_sky_and_padding_before_the_rule() {
+    let mut app = feed();
+    let mut terminal = Terminal::new(TestBackend::new(168, 52)).unwrap();
+    let frame = terminal.draw(|f| render(f, &mut app, 0)).unwrap();
+    let (_, y) = position(frame.buffer, "Story 1");
+    let (divider, _) = position(frame.buffer, "│");
+    assert!((0..divider).all(|x| frame.buffer[(x, y - 1)].symbol() == " "));
+    assert_eq!(frame.buffer[(0, y - 2)].symbol(), "▀");
+    for x in divider - 2..divider {
+        assert_eq!(frame.buffer[(x, y + 1)].symbol(), " ");
     }
 }

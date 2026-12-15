@@ -62,7 +62,7 @@ pub fn render(f: &mut Frame, app: &mut App, tick: usize) {
     }
 }
 
-/// Render the existing discussion tree inside the prototype reader.
+/// Render the discussion below the summary.
 pub fn render_reader_content(
     f: &mut Frame,
     area: Rect,
@@ -74,8 +74,10 @@ pub fn render_reader_content(
     if app.thread.is_empty() {
         let message = if app.is_loading() {
             "Loading comments..."
+        } else if app.error().is_some() || app.incomplete_discussion {
+            "Discussion unavailable · r Retry"
         } else {
-            app.error().unwrap_or("No comments yet")
+            "No comments yet · r Check again"
         };
         for line in textwrap::wrap(message, usize::from(area.width).max(1)) {
             prefix.push(Line::raw(line.into_owned()));
@@ -221,6 +223,7 @@ fn render_comments_list(
         app.update_comment_scroll(&line_ranges, area.height as usize);
     }
 
+    app.display.comments = area;
     let total_lines = line_cursor;
     let scroll = app.comment_scroll.min(total_lines.saturating_sub(1));
 

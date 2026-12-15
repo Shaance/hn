@@ -25,19 +25,40 @@ impl Default for Theme {
 }
 
 impl Theme {
+    pub(crate) fn canvas(self) -> Style {
+        if self.fg == Self::TRUE_DARK.fg {
+            self.fg.bg(Color::Rgb(21, 20, 37))
+        } else if self.fg == Self::TRUE_LIGHT.fg {
+            self.fg.bg(Color::Rgb(247, 245, 239))
+        } else {
+            self.fg
+        }
+    }
+    pub(crate) fn sky(self) -> bool {
+        self.canvas().bg.is_some()
+    }
+    pub(crate) fn lilac(self) -> Style {
+        if self.fg == Self::TRUE_DARK.fg {
+            Style::new().fg(Color::Rgb(218, 181, 255))
+        } else if self.fg == Self::TRUE_LIGHT.fg {
+            Style::new().fg(Color::Rgb(109, 67, 143))
+        } else {
+            self.accent
+        }
+    }
     pub const TRUE_DARK: Self = Self {
         motion: true,
         brand: Style::new()
             .fg(Color::Rgb(0xff, 0xff, 0xff))
             .bg(Color::Rgb(0xff, 0x66, 0x00))
             .add_modifier(Modifier::BOLD),
-        fg: Style::new().fg(Color::Rgb(0xe1, 0xe5, 0xe5)),
-        dim: Style::new().fg(Color::Rgb(0xa1, 0xac, 0xb0)),
-        scrim: Style::new().fg(Color::Rgb(0x3a, 0x42, 0x45)),
-        line: Style::new().fg(Color::Rgb(0x35, 0x3d, 0x40)),
-        accent: Style::new().fg(Color::Rgb(0xf3, 0xb7, 0x7b)),
-        sel: Style::new().bg(Color::Rgb(0x25, 0x32, 0x2f)),
-        link: Style::new().fg(Color::Rgb(0x80, 0xc9, 0xd5)),
+        fg: Style::new().fg(Color::Rgb(0xe5, 0xe0, 0xf0)),
+        dim: Style::new().fg(Color::Rgb(0xaa, 0xa6, 0xc4)),
+        scrim: Style::new().fg(Color::Rgb(0x32, 0x2e, 0x49)),
+        line: Style::new().fg(Color::Rgb(0x43, 0x3d, 0x60)),
+        accent: Style::new().fg(Color::Rgb(0xff, 0xb3, 0x8d)),
+        sel: Style::new().bg(Color::Rgb(0x2c, 0x25, 0x40)),
+        link: Style::new().fg(Color::Rgb(0x8c, 0xe6, 0xc8)),
         error: Style::new().fg(Color::Rgb(0xee, 0x8a, 0x8a)),
     };
     pub const TRUE_LIGHT: Self = Self {

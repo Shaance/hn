@@ -57,6 +57,9 @@ async fn main() -> Result<()> {
     // Create app state
     let mut app = App::with_theme(theme);
     app.snapshot = snapshot.clone();
+    if snapshot.is_none() {
+        app.restore_display();
+    }
     let mut bookmark_path = bookmarks::reload(&mut app);
     let service = snapshot
         .as_ref()
@@ -95,6 +98,7 @@ async fn main() -> Result<()> {
     )
     .await;
     terminal.restore();
+    app.save_display();
 
     if let Err(err) = result {
         eprintln!("Error: {err}");

@@ -32,7 +32,12 @@ pub fn render(f: &mut Frame, app: &App) {
         lines.push(Line::raw(""));
         let mut hints = hint_line(
             theme,
-            &[("j/k", "select"), ("Enter", "open"), ("Esc", "close")],
+            &[
+                ("j/k", "select"),
+                ("Enter", "open"),
+                ("O", "external"),
+                ("Esc", "close"),
+            ],
             None,
             width + 4,
         );

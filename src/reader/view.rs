@@ -13,14 +13,40 @@ use tachyonfx::{fx, ColorSpace, Interpolation};
 const MIN_COMMENT_ROWS: usize = 10;
 
 impl Reader {
+    pub(crate) fn shows_landscape(&self) -> bool {
+        self.active
+            .and_then(|id| self.readings.get(&id))
+            .is_some_and(Reading::shows_landscape)
+    }
     pub fn render(&mut self, frame: &mut Frame, app: &mut App, tick: usize) {
+        self.render_area(frame, app, tick, frame.area());
+    }
+    pub(crate) fn render_area(
+        &mut self,
+        frame: &mut Frame,
+        app: &mut App,
+        tick: usize,
+        mut area: Rect,
+    ) {
         let theme = self.theme;
-        let area = frame.area();
-        frame.buffer_mut().set_style(area, theme.fg);
+        frame.buffer_mut().set_style(area, theme.canvas());
         let Some(reading) = self.active.and_then(|id| self.readings.get_mut(&id)) else {
             self.render_settings(frame);
             return;
         };
+        app.display.summary = Rect::default();
+        app.display.comments = Rect::default();
+        if area.height >= 40
+            && area.width >= 50
+            && reading.shows_landscape()
+            && theme.sky()
+            && app.display.prefs.sky != 2
+        {
+            let sky = Rect { height: 8, ..area };
+            crate::ui::landscape::alpine(frame.buffer_mut(), sky, tick, app);
+            area.y += 9;
+            area.height -= 9;
+        }
         let saved = if app.is_bookmarked(reading.story.id) {
             "★ "
         } else {
@@ -68,6 +94,17 @@ impl Reader {
             title.push(line);
         }
         reading.freeze_on_move(Instant::now());
+        if let Some(story) = app
+            .discussion_story
+            .as_ref()
+            .filter(|s| s.id == reading.story.id)
+        {
+            reading.story.comments = story.comments;
+            reading.story.score = story.score;
+            if reading.story.time_ago != story.time_ago {
+                reading.story.time_ago.clone_from(&story.time_ago);
+            }
+        }
         let chip = reading.status_chip(&self.config, self.auth_failed, tick);
         let chip_width = chip.width();
         let meta_width = width.saturating_sub(4 + chip_width + usize::from(chip_width > 0));
@@ -124,14 +161,40 @@ impl Reader {
         );
         reading.page_rows = usize::from(areas[1].height);
         if let Some(source) = &reading.source {
-            let lines = reading.source_lines(source.id, width);
+            let mut lines = reading.source_lines(source.id, width);
+            if let Some(live) = app.thread.node(source.id) {
+                if let Some(captured) = reading
+                    .discussion
+                    .result
+                    .as_ref()
+                    .and_then(|r| r.sources().iter().find(|s| s.id == source.id))
+                {
+                    if !live.readable || super::sources::clean(&live.text) != captured.text {
+                        lines.insert(
+                            1,
+                            Line::styled(
+                                if !live.readable {
+                                    "  Deleted since capture · showing saved text"
+                                } else {
+                                    "  Text differs · showing captured comment"
+                                },
+                                theme.lilac(),
+                            ),
+                        );
+                    }
+                }
+            }
             reading
                 .source
                 .as_mut()
                 .unwrap()
                 .render(frame, areas[1], app, tick, lines);
         } else {
-            let comments_area = reading.render_summary(frame, areas[1]);
+            let comments_area = reading.render_summary(frame, areas[1], &mut app.display.citations);
+            app.display.summary = Rect {
+                height: comments_area.y - areas[1].y,
+                ..areas[1]
+            };
             app.prepare_comment_layout(comments_area.width);
             let mut lines = vec![];
             if !reading.story.text.is_empty() {
@@ -149,7 +212,7 @@ impl Reader {
             let mut heading = Line::from(vec![
                 Span::raw("  "),
                 Span::styled(
-                    format!("COMMENTS  {} ", app.visible_comment_count()),
+                    format!("COMMENTS  {} visible ", app.visible_comment_count()),
                     theme.dim,
                 ),
             ]);
@@ -201,8 +264,7 @@ impl Reader {
                 hints.push(("Tab", "sources"));
             }
             hints.extend([
-                ("Backspace", "trail"),
-                ("f", "focus"),
+                ("Enter", "replies"),
                 ("S", "summary"),
                 ("Esc", "feed"),
                 ("?", "keys"),
@@ -215,6 +277,8 @@ impl Reader {
                     },
                 ),
                 ("s", "save"),
+                ("Backspace", "trail"),
+                ("f", "focus"),
                 ("M", "settings"),
                 ("L", "links"),
             ]);
@@ -227,6 +291,9 @@ impl Reader {
             && !self.browser_notice.is_empty();
         let notice = app
             .error()
+            .or(app
+                .incomplete_discussion
+                .then_some("Partial discussion · r Retry"))
             .or(app.bookmark_notice.as_deref())
             .map(|s| (s, theme.error))
             .or_else(|| {
@@ -307,6 +374,10 @@ fn drawn_height((start, from, to): (Instant, u16, u16), now: Instant) -> u16 {
 }
 
 impl Reading {
+    fn shows_landscape(&self) -> bool {
+        self.source.is_none()
+            && (!self.shown || (!self.article.requested() && !self.discussion.requested()))
+    }
     /// Movement stops an opening panel where it is drawn, before the chip or layout read the cap.
     fn freeze_on_move(&mut self, now: Instant) {
         if self.moved && self.theme.motion {
@@ -327,7 +398,13 @@ impl Reading {
             })
     }
 
-    pub(super) fn render_summary(&mut self, frame: &mut Frame, area: Rect) -> Rect {
+    pub(super) fn render_summary(
+        &mut self,
+        frame: &mut Frame,
+        area: Rect,
+        hits: &mut Vec<(Rect, char)>,
+    ) -> Rect {
+        hits.clear();
         let theme = self.theme;
         let width = usize::from(area.width);
         let (summary, target) = self.summary_lines(width);
@@ -399,17 +476,38 @@ impl Reading {
                     Span::raw("  "),
                     Span::styled("│ ", theme.line),
                     Span::styled(
-                        format!(
-                            "J/K scroll · {}–{end} of {}",
-                            self.summary_scroll + 1,
-                            total
-                        ),
+                        if end < total {
+                            "J/K scroll ↓"
+                        } else {
+                            "J/K scroll ↑"
+                        },
                         theme.dim,
                     ),
                 ]));
             }
             if height >= 3 {
                 visible.push(Line::raw(""));
+            }
+            for (row, line) in visible.iter().enumerate() {
+                let mut x = body[0].x;
+                for s in &line.spans {
+                    let width = s.width() as u16;
+                    if s.style.fg == theme.link.fg
+                        || s.style.add_modifier.contains(Modifier::UNDERLINED)
+                    {
+                        for (pos, _) in s.content.match_indices('[') {
+                            let token = &s.content[pos..];
+                            if let [b'[', n @ b'1'..=b'9', b']', ..] = token.as_bytes() {
+                                let offset = Span::raw(&s.content[..pos]).width() as u16;
+                                hits.push((
+                                    Rect::new(x + offset, body[0].y + row as u16, 3, 1),
+                                    char::from(*n),
+                                ));
+                            }
+                        }
+                    }
+                    x = x.saturating_add(width);
+                }
             }
             let active_rows = visible
                 .iter()

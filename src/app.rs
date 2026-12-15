@@ -31,9 +31,11 @@ pub enum PageLanding {
 #[cfg(test)]
 mod app_tests;
 mod comment_refresh;
+pub use comment_refresh::Discussion;
 pub(crate) mod comment_view_state;
 #[cfg(test)]
 mod comment_view_state_tests;
+pub(crate) mod display;
 mod reading_session;
 mod view_status;
 pub use comment_view_state::Comment;
@@ -54,7 +56,7 @@ pub enum View {
 }
 
 /// Type of stories to display
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum StoryType {
     Best,
     New,
@@ -83,7 +85,7 @@ impl StoryType {
 }
 
 /// Last successfully displayed location in one feed for this session.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct FeedPosition {
     pub page: u32,
     pub selected_id: Option<i32>,
@@ -93,6 +95,8 @@ pub struct FeedPosition {
 
 /// Main application state
 pub struct App {
+    pub(crate) preview: crate::ui::preview::Preview,
+    pub(crate) display: display::Display,
     theme: Theme,
     /// Immutable preview input; absent during ordinary live browsing.
     pub snapshot: Option<std::sync::Arc<crate::snapshot::Snapshot>>,
@@ -111,9 +115,6 @@ pub struct App {
     pub selection_glide: Option<(Instant, f32, usize)>,
     /// Last list switch: (started, previous story type) for the dip + tab ease
     pub feed_switched: Option<(Instant, StoryType)>,
-    /// Outgoing list (stories, selection, scroll) retained during the dip's
-    /// out-phase so the old list fades away instead of the new one popping in
-    pub outgoing_feed: Option<(Vec<HNCLIItem>, usize, usize)>,
     /// Landing target for a selection-triggered page switch, consumed by set_stories_for
     pub page_landing: Option<PageLanding>,
     /// Current page number
@@ -137,6 +138,7 @@ pub struct App {
     comment_layout_width: u16,
     comment_anchor: Option<(i32, usize)>,
     refreshing_comments: bool,
+    pub(crate) incomplete_discussion: bool,
     follow_comment_selection: bool,
     pending_comment_pages: i32,
     /// Monotonic token used to ignore stale async comment responses
@@ -178,6 +180,8 @@ impl App {
     pub fn with_theme(theme: Theme) -> Self {
         let mut app = Self {
             theme,
+            preview: Default::default(),
+            display: Default::default(),
             snapshot: None,
             preview_notice: None,
             view: View::Stories,
@@ -187,7 +191,6 @@ impl App {
             story_scroll: 0,
             selection_glide: None,
             feed_switched: None,
-            outgoing_feed: None,
             page_landing: None,
             current_page: 1,
             thread: Self::empty_comment_thread(),
@@ -208,6 +211,7 @@ impl App {
             comment_layout_width: 0,
             comment_anchor: None,
             refreshing_comments: false,
+            incomplete_discussion: false,
             follow_comment_selection: false,
             pending_comment_pages: 0,
             comment_view_generation: 0,
@@ -486,6 +490,7 @@ impl App {
         self.refreshing_comments = false;
         self.comment_scroll = 0;
         self.discussion_story = None;
+        self.incomplete_discussion = false;
         self.show_links = false;
         self.follow_comment_selection = false;
         self.pending_comment_pages = 0;
@@ -519,7 +524,7 @@ impl App {
                         && now.saturating_duration_since(start) < SELECTION_GLIDE
                 })
                 || self.feed_switched.is_some_and(|(start, _)| {
-                    now.saturating_duration_since(start) < Duration::from_millis(270)
+                    now.saturating_duration_since(start) < Duration::from_millis(160)
                 }))
     }
 
@@ -587,7 +592,6 @@ impl App {
                     })
                     .map(|(index, _)| index)
             });
-        let outgoing_selection = (self.selected_index, self.story_scroll);
         self.remember_feed_position();
         let position = self
             .feed_positions
@@ -603,8 +607,6 @@ impl App {
         if let Some((prev_type, prev_page)) = self.stories_for {
             if prev_type != story_type || prev_page != page {
                 self.feed_switched = Some((Instant::now(), prev_type));
-                let (index, scroll) = outgoing_selection;
-                self.outgoing_feed = Some((self.stories.clone(), index, scroll));
                 // A selection-triggered page switch lands on the page edge instead
                 // of restoring a remembered position.
                 match self.page_landing.take() {
