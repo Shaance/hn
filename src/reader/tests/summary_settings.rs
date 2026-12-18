@@ -147,7 +147,7 @@ async fn changing_profile_while_disabling_auto_still_upgrades_open_story() {
     assert!(!p.config.automatic);
     assert_eq!(p.config.profile, Profile::Thorough);
     assert!(
-        matches!(p.readings[&2].article.progress, Progress::Queued(a) | Progress::Preparing(a, _, _) if a.profile == Profile::Thorough && !a.automatic)
+        matches!(p.readings[&2].article.progress, Progress::Queued(a) | Progress::Preparing(a, _, _) if a.model.profile == Profile::Thorough && !a.automatic)
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -232,6 +232,8 @@ async fn provider_selection_keeps_keys_separate_and_completed_reading_intact() {
     )
     .unwrap();
     assert_eq!(old.provider, Provider::OpenRouter);
+    assert_eq!(old.openrouter_models, ModelFamily::Claude);
+    assert_eq!(old.mistral_api_key, "");
     assert_eq!(old.key(), "old-router-key");
     assert_eq!(old.profile, Profile::Thorough);
     std::fs::remove_dir_all(dir).unwrap();
@@ -265,7 +267,10 @@ async fn switching_provider_reuses_captures_and_ignores_old_pending_completion()
     p.config_path = Some(dir.join("summary.json"));
     let old = Attempt {
         id: 100,
-        profile: Profile::Thorough,
+        model: Model {
+            family: ModelFamily::Claude,
+            profile: Profile::Thorough,
+        },
         automatic: false,
         refresh: false,
     };
@@ -293,18 +298,7 @@ async fn switching_provider_reuses_captures_and_ignores_old_pending_completion()
         !p.auth_failed,
         "An old provider response must not reject the current key"
     );
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !p.jobs.is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            p.poll();
-        }
-    })
-    .await
-    .unwrap();
-    let mut sent = Vec::new();
-    while let Ok(request) = requests.try_recv() {
-        sent.push(request);
-    }
+    let sent = finish(&mut p, &mut requests).await;
     assert_eq!(sent.len(), 2);
     assert!(sent.iter().all(|(_, b)| b["model"] == "claude-sonnet-5-5"));
     assert_eq!(
@@ -351,7 +345,7 @@ async fn comment_refresh_is_free_and_explicit_summary_retry_only_retries_failure
         p.config_path = Some(folder.join("summary.json"));
         let attempt = Attempt {
             id: 50,
-            profile: Profile::Fast,
+            model: Model::default(),
             automatic: false,
             refresh: false,
         };
@@ -453,7 +447,7 @@ async fn comment_refresh_is_free_and_explicit_summary_retry_only_retries_failure
         let mut count = 0;
         while let Ok((path, body)) = requests.try_recv() {
             assert_eq!(path, "/chat/completions");
-            assert_eq!(body["model"], Profile::Thorough.model(Provider::OpenRouter));
+            assert_eq!(body["model"], "anthropic/claude-sonnet-5.5");
             count += 1;
         }
         assert_eq!(count, (failed as u32).count_ones());
@@ -562,4 +556,163 @@ async fn snapshot_feed_cannot_open_provider_settings() {
     .await
     .unwrap());
     assert!(!reader.settings_open());
+}
+
+#[test]
+fn fresh_config_with_only_mistral_env_key_selects_mistral() {
+    const CHILD: &str = "HN_TEST_MISTRAL_FRESH_LOAD";
+    let Some(root) = std::env::var_os(CHILD) else {
+        let root = crate::reader::saved::tests::temp_dir();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "reader::tests::summary_settings::fresh_config_with_only_mistral_env_key_selects_mistral"])
+            .env(CHILD, &root)
+            .env_remove("OPENROUTER_API_KEY")
+            .env_remove("ANTHROPIC_API_KEY")
+            .env("MISTRAL_API_KEY", "  vibe-or-studio-key  ")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        assert!(stdout.contains("1 passed"), "{stdout}");
+        std::fs::remove_dir_all(&root).unwrap();
+        return;
+    };
+    let config = Config::load(&PathBuf::from(root).join("summary.json")).unwrap();
+    assert_eq!(
+        (
+            config.provider,
+            config.key(),
+            config.model().id(config.provider)
+        ),
+        (Provider::Mistral, "vibe-or-studio-key", "mistral-5-nano")
+    );
+}
+
+#[tokio::test]
+async fn openrouter_mistral_cycle_regenerates_and_provider_switch_stays_free() {
+    let (network, mut requests, server) = network::tests::serve(|path, body, _| {
+        assert_eq!(path, "/chat/completions");
+        let input: Value = serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        let content = if input.get("article").is_some() { json!({"summary":"Mistral article"}) } else { json!({"overview":"Discussion topic.","points":[{"text":"Mistral point.","sources":[11]}]}) };
+        (200, json!({"choices":[{"message":{"content":content.to_string()}}]}).to_string())
+    })
+    .await;
+    let dir = crate::reader::saved::tests::temp_dir();
+    let store_dir = dir.join("summaries");
+    let mut p = ready();
+    p.network = network;
+    p.config_path = Some(dir.join("summary.json"));
+    p.store = Some(SummaryStore::disk(store_dir.clone()));
+    let mut app = comments_app();
+
+    for key in [
+        KeyCode::Char('M'),
+        KeyCode::Tab,
+        KeyCode::Char(' '),
+        KeyCode::Char(' '),
+    ] {
+        p.key(key);
+    }
+    let modal = screen(&mut p, &mut app, 100, 30);
+    assert!(modal.contains("Fast · Mistral 5 Nano") && modal.contains("Claude & Mistral 5"));
+    p.key(KeyCode::Enter);
+    assert_eq!(
+        (p.config.openrouter_models, p.config.profile),
+        (ModelFamily::Mistral, Profile::Fast)
+    );
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(sent.len(), 2);
+    for (_, body) in &sent {
+        assert_eq!(
+            (&body["model"], &body["max_tokens"]),
+            (&json!("mistralai/mistral-5-nano"), &json!(8192))
+        );
+        assert!(
+            body["response_format"]["json_schema"]["schema"]["properties"]["points"]
+                .get("maxItems")
+                .is_none()
+        );
+    }
+    let store = SummaryStore::disk(store_dir);
+    assert_eq!(
+        store.load_article(1).unwrap().header.model,
+        "mistralai/mistral-5-nano"
+    );
+    assert_eq!(
+        store.load_discussion(1).unwrap().header.model,
+        "mistralai/mistral-5-nano"
+    );
+    assert!(screen(&mut p, &mut app, 120, 40).contains("ARTICLE  Fast · Mistral 5"));
+
+    p.config.anthropic_api_key = "ant-key".into();
+    for key in [
+        KeyCode::Char('M'),
+        KeyCode::Up,
+        KeyCode::Up,
+        KeyCode::Right,
+        KeyCode::Enter,
+    ] {
+        p.key(key);
+    }
+    assert_eq!((p.config.provider, p.jobs.len()), (Provider::Anthropic, 0));
+
+    for key in [
+        KeyCode::Char('M'),
+        KeyCode::Up,
+        KeyCode::Up,
+        KeyCode::Right,
+        KeyCode::Down,
+    ] {
+        p.key(key);
+    }
+    let modal = screen(&mut p, &mut app, 100, 30);
+    assert!(modal.contains("Mistral key") && modal.contains("Mistral Studio or Vibe key"));
+    for key in [KeyCode::Down, KeyCode::Down, KeyCode::Char(' ')] {
+        p.key(key);
+    }
+    assert!(screen(&mut p, &mut app, 100, 30).contains("Thorough · Mistral 5 Flash"));
+    p.key(KeyCode::Esc);
+    assert_eq!(p.config.openrouter_models, ModelFamily::Mistral);
+
+    // Back to completed Fast · Claude so the cross-provider cycle below changes the model.
+    p.config.provider = Provider::OpenRouter;
+    p.config.openrouter_models = ModelFamily::Claude;
+    p.request(Request::Generate);
+    assert_eq!(finish(&mut p, &mut requests).await.len(), 2);
+    p.config.provider = Provider::Anthropic;
+
+    // Switching provider and model, applied from the Summarize row, still regenerates.
+    for key in [
+        KeyCode::Char('M'),
+        KeyCode::Up,
+        KeyCode::Up,
+        KeyCode::Left,
+        KeyCode::Down,
+        KeyCode::Down,
+        KeyCode::Down,
+        KeyCode::Char(' '),
+        KeyCode::Char(' '),
+    ] {
+        p.key(key);
+    }
+    assert!(screen(&mut p, &mut app, 100, 30).contains("Fast · Mistral 5 Nano"));
+    p.key(KeyCode::Up);
+    p.key(KeyCode::Enter);
+    assert!(!p.settings_open());
+    assert_eq!(
+        (
+            p.config.provider,
+            p.config.openrouter_models,
+            p.config.profile
+        ),
+        (Provider::OpenRouter, ModelFamily::Mistral, Profile::Fast)
+    );
+    let sent = finish(&mut p, &mut requests).await;
+    assert_eq!(sent.len(), 2, "both sections regenerate on the new model");
+    for (_, body) in &sent {
+        assert_eq!(body["model"], json!("mistralai/mistral-5-nano"));
+    }
+
+    server.abort();
+    std::fs::remove_dir_all(dir).unwrap();
 }

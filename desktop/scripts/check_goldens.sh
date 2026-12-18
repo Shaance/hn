@@ -778,25 +778,28 @@ else
   bad "settings key appears $leak times in the tree"
 fi
 
-# The two choices, and both models resolved for the chosen provider.
+# The choices, and both models resolved for the chosen provider.
 provider=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Provider")
   | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
 mode=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Summarize")
+  | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
+family=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Models")
   | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
 profile=$(sq '[.accessibility | .. | objects | select(.role == "radio-group" and .name == "Summary quality")
   | .children[] | "\(.name):\(.states | join(","))"] | join(",")')
 models=$(sq '[.elements[] | select((.key // "") == "fast-model" or (.key // "") == "thorough-model") | .text] | join(",")')
 duplicate_labels=$(sq '[.accessibility | .. | objects | select(.role == "label")
-  | select(.name == "Provider" or .name == "Summarize" or .name == "Summary quality"
-      or .name == "OpenRouter key" or .name == "Anthropic key")] | length')
-if [ "$provider" = "OpenRouter:checked,Anthropic:unchecked" ] \
+  | select(.name == "Provider" or .name == "Models" or .name == "Summarize" or .name == "Summary quality"
+      or .name == "OpenRouter key" or .name == "Anthropic key" or .name == "Mistral key")] | length')
+if [ "$provider" = "OpenRouter:checked,Anthropic:unchecked,Mistral:unchecked" ] \
   && [ "$mode" = "On demand:checked,On story open:unchecked" ] \
+  && [ "$family" = "Claude:checked,Mistral 5:unchecked" ] \
   && [ "$profile" = "Fast:checked,Thorough:unchecked" ] \
   && [ "$duplicate_labels" = 0 ] \
   && [ "$models" = "anthropic/claude-haiku-5.5,anthropic/claude-sonnet-5.5" ]; then
-  pass "settings choices ($provider; $profile; models $models)"
+  pass "settings choices ($provider; $family; $profile; models $models)"
 else
-  bad "settings choices (provider '$provider', profile '$profile', models '$models', duplicate labels '$duplicate_labels')"
+  bad "settings choices (provider '$provider', family '$family', profile '$profile', models '$models', duplicate labels '$duplicate_labels')"
 fi
 
 # Feed-opened settings has the common buttons, but no story action.
@@ -855,20 +858,44 @@ else
   bad "M/Esc ($opened dialogs open, $closed after Esc, $kept comment rows, $regenerate Regenerate buttons)"
 fi
 
-# A press on Anthropic and Thorough updates both choices, the key field and the models.
-"$BIN" --scene settings --size 1180x760 --scale 2 --theme dark --script scripts/settings.json \
-  --at mark:picked --tree "$ACTUAL/settings-picked.json" >/dev/null
+# Presses across OpenRouter Mistral 5, Anthropic + Thorough, and Mistral update choices, key field, models, and keep dialog height stable.
+base_h=$(sq '[.elements[] | select((.key // "") == "settings-dialog") | .rect[3]][0] // 0')
+for mark in openrouter-mistral picked mistral; do
+  "$BIN" --scene settings --size 1180x760 --scale 2 --theme dark --script scripts/settings.json \
+    --at "mark:$mark" --tree "$ACTUAL/settings-$mark.json" >/dev/null
+done
+or_models=$(jq -r '[.elements[] | select((.key // "") == "fast-model" or (.key // "") == "thorough-model") | .text] | join(",")' "$ACTUAL/settings-openrouter-mistral.json")
+or_h=$(jq -r '[.elements[] | select((.key // "") == "settings-dialog") | .rect[3]][0] // 0' "$ACTUAL/settings-openrouter-mistral.json")
+if [ "$or_models" = "mistralai/mistral-5-nano,mistralai/mistral-5-flash" ] && [ "$or_h" = "$base_h" ]; then
+  pass "settings presses (OpenRouter Mistral 5 -> $or_models, height ${or_h}pt)"
+else
+  bad "settings presses (OpenRouter Mistral 5 models '$or_models', height $or_h vs $base_h)"
+fi
 picked=$(jq -r '[.elements[] | select((.key // "") == "segment1")
   | select((.path // "") | contains("settings-providers")) | .itemSelected][0] // false' "$ACTUAL/settings-picked.json")
 thorough=$(jq -r '[.elements[] | select((.key // "") == "thorough")
   | select((.path // "") | contains("settings-quality")) | .itemSelected][0] // false' "$ACTUAL/settings-picked.json")
 field=$(jq -r '[.elements[] | select((.key // "") == "input") | .label][0] // ""' "$ACTUAL/settings-picked.json")
 model=$(jq -r '[.elements[] | select((.key // "") == "thorough-model") | .text][0] // ""' "$ACTUAL/settings-picked.json")
+ant_models_ctrl=$(jq '[.elements[] | select((.key // "") == "settings-models" and .exiting != true)] | length' "$ACTUAL/settings-picked.json")
+ant_h=$(jq -r '[.elements[] | select((.key // "") == "settings-dialog") | .rect[3]][0] // 0' "$ACTUAL/settings-picked.json")
 if [ "$picked" = true ] && [ "$thorough" = true ] && [ "$field" = "Anthropic key" ] \
-  && [ "$model" = "claude-sonnet-5-5" ]; then
-  pass "settings presses (Anthropic + Thorough -> $model, field '$field')"
+  && [ "$model" = "claude-sonnet-5-5" ] && [ "$ant_models_ctrl" = 0 ] && [ "$ant_h" = "$base_h" ]; then
+  pass "settings presses (Anthropic + Thorough -> $model, field '$field', height ${ant_h}pt)"
 else
-  bad "settings presses (anthropic $picked, thorough $thorough, field '$field', model '$model')"
+  bad "settings presses (anthropic $picked, thorough $thorough, field '$field', model '$model', models ctrl $ant_models_ctrl, height $ant_h vs $base_h)"
+fi
+m_picked=$(jq -r '[.elements[] | select((.key // "") == "segment2")
+  | select((.path // "") | contains("settings-providers")) | .itemSelected][0] // false' "$ACTUAL/settings-mistral.json")
+m_field=$(jq -r '[.elements[] | select((.key // "") == "input") | .label][0] // ""' "$ACTUAL/settings-mistral.json")
+m_models=$(jq -r '[.elements[] | select((.key // "") == "fast-model" or (.key // "") == "thorough-model") | .text] | join(",")' "$ACTUAL/settings-mistral.json")
+m_ctrl=$(jq '[.elements[] | select((.key // "") == "settings-models" and .exiting != true)] | length' "$ACTUAL/settings-mistral.json")
+m_h=$(jq -r '[.elements[] | select((.key // "") == "settings-dialog") | .rect[3]][0] // 0' "$ACTUAL/settings-mistral.json")
+if [ "$m_picked" = true ] && [ "$m_field" = "Mistral key" ] \
+  && [ "$m_models" = "mistral-5-nano,mistral-5-flash" ] && [ "$m_ctrl" = 0 ] && [ "$m_h" = "$base_h" ]; then
+  pass "settings presses (Mistral -> $m_models, field '$m_field', height ${m_h}pt)"
+else
+  bad "settings presses (mistral $m_picked, field '$m_field', models '$m_models', models ctrl $m_ctrl, height $m_h vs $base_h)"
 fi
 
 # The sheet's close button dismisses it and the feed behind comes back to life.

@@ -9,12 +9,19 @@ fn panel(t: tok::Theme) -> El {
     col().w_full().padding(16.0).radius(10.0).fill(t.card).border(1.0, t.card_border)
 }
 
-fn quality_tile(profile: Profile, provider: Provider, checked: bool, t: tok::Theme, accent: Color) -> El {
+fn quality_tile(
+    profile: Profile,
+    provider: Provider,
+    openrouter_models: ModelFamily,
+    checked: bool,
+    t: tok::Theme,
+    accent: Color,
+) -> El {
     let (key, description) = match profile {
         Profile::Fast => ("fast", "A quick overview."),
         Profile::Thorough => ("thorough", "Reads more of the discussion."),
     };
-    let model = profile.model(provider);
+    let model = Model::new(provider, openrouter_models, profile).id(provider);
     let mut tile = col()
         .key(key)
         .role("radio")
@@ -59,14 +66,14 @@ impl Settings {
         let k = &kit;
         let provider = self.draft.provider;
         let providers = SegmentedControl::new(
-            &[Provider::OpenRouter.label(), Provider::Anthropic.label()],
-            Some(if provider == Provider::OpenRouter { 0 } else { 1 }),
+            &Provider::ALL.map(Provider::label),
+            Some(provider as usize),
         )
         .label("Provider")
         .width(None)
         .on_pick(|s: &mut crate::app::App, picked: usize, _tx: &mut rune::Tx| {
             if let Some(settings) = s.settings_mut() {
-                settings.set_provider(if picked == 0 { Provider::OpenRouter } else { Provider::Anthropic });
+                settings.set_provider(Provider::ALL[picked]);
             }
         })
         .build(k)
@@ -81,11 +88,18 @@ impl Settings {
             .on_edit(|s: &mut crate::app::App| &mut s.settings_mut().expect("the dialog is open").key)
             .build(k);
 
-        let mut key_fields = col().key("settings-key").w_full().gap(6.0)
-            .child(text(key_label).font(type_::LABEL).color(t.text_secondary).a11y_hidden())
-            .child(key)
-            .child(text("Apply saves key changes to ~/.config/hn/summary.json by default.")
-                .font(type_::LABEL).color(t.text_secondary).wrap());
+        let key_help = if provider == Provider::Mistral {
+            "Studio or Vibe key · saved to ~/.config/hn/summary.json on Apply."
+        } else {
+            "Apply saves key changes to ~/.config/hn/summary.json by default."
+        };
+        let mut key_fields = col().key("settings-key").w_full().gap(10.0)
+            .child(
+                col().w_full().gap(6.0)
+                    .child(text(key_label).font(type_::LABEL).color(t.text_secondary).a11y_hidden())
+                    .child(key),
+            )
+            .child(text(key_help).font(type_::LABEL).color(t.text_secondary).wrap());
         if self.reenter {
             key_fields = key_fields.child(
                 text("The provider rejected the key. Enter a new one and apply.")
@@ -105,8 +119,28 @@ impl Settings {
                 }
             })
             .build(k);
+        let mut quality_header = row().key("settings-quality-header").instant_changes().w_full().h(28.0).center_y()
+            .child(text("Quality").font(type_::LABEL).color(t.text_secondary).a11y_hidden())
+            .child(el().grow(1.0));
+        if provider == Provider::OpenRouter {
+            quality_header = quality_header.child(
+                SegmentedControl::new(
+                    &ModelFamily::ALL.map(ModelFamily::label),
+                    Some(self.draft.openrouter_models as usize),
+                )
+                .label("Models")
+                .width(Some(180.0))
+                .on_pick(|s: &mut crate::app::App, picked: usize, _tx: &mut rune::Tx| {
+                    if let Some(settings) = s.settings_mut() {
+                        settings.set_openrouter_models(ModelFamily::ALL[picked]);
+                    }
+                })
+                .build(k)
+                .key("settings-models"),
+            );
+        }
         let summaries_panel = panel(t).key("settings-summaries-panel").gap(16.0)
-            .child(col().key("settings-automatic").w_full().gap(6.0)
+            .child(col().key("settings-automatic").w_full().gap(10.0)
                 .child(mode)
                 .child(text(if self.draft.automatic {
                     "Opening a story requests summaries using your API credits."
@@ -115,13 +149,13 @@ impl Settings {
                 }).font(type_::LABEL).color(t.text_secondary).wrap()))
             .child(el().key("settings-summaries-separator").w_full().h(1.0).fill(t.separator))
             .child(
-                col().key("settings-profile").w_full().gap(8.0)
-                    .child(text("Quality").font(type_::LABEL).color(t.text_secondary).a11y_hidden())
+                col().key("settings-profile").w_full().gap(10.0)
+                    .child(quality_header)
                     .child(
                         row().key("settings-quality").role("radiogroup").label("Summary quality")
                             .focus_group().w_full().equal_columns(2).gap(10.0)
-                            .child(quality_tile(Profile::Fast, provider, self.draft.profile == Profile::Fast, t, k.c.border_focus))
-                            .child(quality_tile(Profile::Thorough, provider, self.draft.profile == Profile::Thorough, t, k.c.border_focus)),
+                            .child(quality_tile(Profile::Fast, provider, self.draft.openrouter_models, self.draft.profile == Profile::Fast, t, k.c.border_focus))
+                            .child(quality_tile(Profile::Thorough, provider, self.draft.openrouter_models, self.draft.profile == Profile::Thorough, t, k.c.border_focus)),
                     ),
             );
 

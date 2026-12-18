@@ -114,7 +114,7 @@ impl Source {
                     text: article.0.clone(),
                     partial: article.1,
                 };
-                network.article(config.provider, config.key(), config.profile, &capture).await
+                network.article(config.provider, config.key(), config.model(), &capture).await
                     .map_err(|failure| SummaryError::new(failure.message.clone(), failure.is_auth()))
             }
             Source::Fake(fake) => {
@@ -180,7 +180,7 @@ impl Source {
                 }
                 let captured = DiscussionCapture::from_story(story, sources.to_vec(), coverage.into());
                 network
-                    .discussion(config.provider, config.key(), config.profile, &captured)
+                    .discussion(config.provider, config.key(), config.model(), &captured)
                     .await
                     .map_err(|failure| {
                         let auth = failure.is_auth();

@@ -1,29 +1,11 @@
 use super::{
-    tests::{ready, story},
+    tests::{finish, ready, story},
     *,
 };
 use crossterm::event::KeyCode;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU16, Ordering};
 
-async fn finish(
-    p: &mut Reader,
-    requests: &mut mpsc::UnboundedReceiver<(String, Value)>,
-) -> Vec<(String, Value)> {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !p.jobs.is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            p.poll();
-        }
-    })
-    .await
-    .unwrap();
-    let mut sent = vec![];
-    while let Ok(request) = requests.try_recv() {
-        sent.push(request);
-    }
-    sent
-}
 fn inputs(sent: &[(String, Value)]) -> Vec<String> {
     let mut values: Vec<_> = sent
         .iter()
@@ -123,7 +105,13 @@ async fn captures_survive_model_choices_revisit_retry_and_key_repair() {
     assert_eq!(upgraded.len(), 2);
     assert_eq!(inputs(&upgraded), inputs(&first));
     assert_eq!(
-        p.readings[&1].article.result.as_ref().unwrap().profile,
+        p.readings[&1]
+            .article
+            .result
+            .as_ref()
+            .unwrap()
+            .model
+            .profile,
         Profile::Thorough
     );
 
@@ -174,9 +162,10 @@ async fn rejected_key_keeps_queued_discussion_from_starting() {
     p.request(Request::Missing);
 
     // The discussion is queued when the in-flight article returns its 401.
+    let model = p.config.model();
     let discussion = &mut p.readings.get_mut(&1).unwrap().discussion;
     discussion.result = None;
-    discussion.queue(p.config.profile, &mut p.next_attempt, Request::Missing);
+    discussion.queue(model, &mut p.next_attempt, Request::Missing);
     let completion = p.jobs.join_next().await.unwrap().unwrap();
     p.complete(completion);
     p.poll();
@@ -204,7 +193,10 @@ async fn failed_refresh_does_not_publish_staged_result_or_reuse_old_capture() {
     reading.staged = Some((
         Completed {
             value: tests::discussion("Obsolete"),
-            profile: Profile::Thorough,
+            model: Model {
+                family: ModelFamily::Claude,
+                profile: Profile::Thorough,
+            },
             basis: Basis::Captured(reading.discussion.capture.clone().unwrap()),
         },
         Provider::OpenRouter,

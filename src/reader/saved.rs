@@ -1,6 +1,6 @@
 //! Private, per-half storage shared by the terminal and desktop readers.
 
-use super::{Article, Discussion, Profile, Provider, Source};
+use super::{Article, Discussion, Model, ModelFamily, Profile, Provider, Source};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -33,15 +33,28 @@ pub struct Header {
 }
 
 impl Header {
-    pub fn new(story_id: i32, provider: Provider, profile: Profile) -> Self {
+    pub fn new(story_id: i32, provider: Provider, model: Model) -> Self {
         Self {
             version: VERSION,
             story_id,
             saved_at: now(),
             provider,
-            model: profile.model(provider).into(),
-            profile,
+            model: model.id(provider).into(),
+            profile: model.profile,
         }
+    }
+
+    pub fn model(&self) -> Model {
+        let profile = self.profile;
+        let family = match self.provider {
+            Provider::Anthropic => ModelFamily::Claude,
+            Provider::Mistral => ModelFamily::Mistral,
+            Provider::OpenRouter => ModelFamily::ALL
+                .into_iter()
+                .find(|&family| Model { family, profile }.id(Provider::OpenRouter) == self.model)
+                .unwrap_or(ModelFamily::Claude),
+        };
+        Model { family, profile }
     }
 }
 

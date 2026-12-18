@@ -11,7 +11,7 @@ if [ -z "${OPENROUTER_API_KEY:-}" ] && [ -f .env.local ]; then
 fi
 [ -n "${OPENROUTER_API_KEY:-}" ] || { echo "Set OPENROUTER_API_KEY or add it to .env.local" >&2; exit 1; }
 export OPENROUTER_API_KEY
-unset ANTHROPIC_API_KEY
+unset ANTHROPIC_API_KEY MISTRAL_API_KEY
 state=$(mktemp -d "${TMPDIR:-/tmp}/hn-readme.XXXXXX")
 # Keep the provider replies so a bad summary in a render can be traced (audit N8).
 keep="$HOME/.local/state/hn/summary-responses"

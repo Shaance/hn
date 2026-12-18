@@ -10,7 +10,14 @@ pub(in crate::reader) fn temp_dir() -> PathBuf {
 }
 
 pub(in crate::reader) fn article(saved_at: u64) -> Record<ArticleData> {
-    let mut header = Header::new(1, Provider::Anthropic, Profile::Thorough);
+    let mut header = Header::new(
+        1,
+        Provider::Anthropic,
+        Model {
+            family: ModelFamily::Claude,
+            profile: Profile::Thorough,
+        },
+    );
     header.saved_at = saved_at;
     Record {
         header,
@@ -24,7 +31,7 @@ pub(in crate::reader) fn article(saved_at: u64) -> Record<ArticleData> {
 }
 
 pub(in crate::reader) fn discussion(saved_at: u64) -> Record<DiscussionData> {
-    let mut header = Header::new(1, Provider::OpenRouter, Profile::Fast);
+    let mut header = Header::new(1, Provider::OpenRouter, Model::default());
     header.saved_at = saved_at;
     Record {
         header,
@@ -52,7 +59,7 @@ fn records_round_trip_every_field_with_independent_writers() {
         article_json,
         json!({
             "version":1, "story_id":1, "saved_at":123, "provider":"anthropic",
-            "model": Profile::Thorough.model(Provider::Anthropic), "profile":"thorough",
+            "model": "claude-sonnet-5-5", "profile":"thorough",
             "article":{"text":"Saved article"}, "partial":true,
         })
     );
@@ -60,7 +67,7 @@ fn records_round_trip_every_field_with_independent_writers() {
         discussion_json,
         json!({
             "version":1, "story_id":1, "saved_at":789, "provider":"open_router",
-            "model":Profile::Fast.model(Provider::OpenRouter), "profile":"fast",
+            "model": "anthropic/claude-haiku-5.5", "profile":"fast",
             "comments_at_save":2, "coverage":"2 excerpts (partial)",
             "discussion":{"overview":"Two viewpoints.", "points":[{"text":"Saved disagreement.","sources":[11]}]},
             "sources":[
@@ -145,4 +152,36 @@ fn legacy_single_file_is_ignored_and_left_in_place() {
     store.prune();
     assert!(path.is_file());
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn header_model_round_trips_provider_and_openrouter_families() {
+    use {ModelFamily as F, Profile as P, Provider as R};
+    for (provider, family, profile, id) in [
+        (
+            R::OpenRouter,
+            F::Claude,
+            P::Fast,
+            "anthropic/claude-haiku-5.5",
+        ),
+        (
+            R::OpenRouter,
+            F::Mistral,
+            P::Fast,
+            "mistralai/mistral-5-nano",
+        ),
+        (
+            R::OpenRouter,
+            F::Mistral,
+            P::Thorough,
+            "mistralai/mistral-5-flash",
+        ),
+        (R::Anthropic, F::Claude, P::Thorough, "claude-sonnet-5-5"),
+        (R::Mistral, F::Mistral, P::Fast, "mistral-5-nano"),
+        (R::Mistral, F::Mistral, P::Thorough, "mistral-5-flash"),
+    ] {
+        let model = Model { family, profile };
+        let header = Header::new(1, provider, model);
+        assert_eq!((header.model.as_str(), header.model()), (id, model));
+    }
 }

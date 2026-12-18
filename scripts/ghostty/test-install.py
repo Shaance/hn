@@ -46,7 +46,7 @@ def main(distribution):
         env = {key: value for key, value in os.environ.items() if key not in (
             "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
             "TERMINAL_BROWSER_CONFIG_DIR", "TERMINAL_BROWSER_DIST_ROOT", "NATIVE_SCROLL_HELPER",
-            "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
+            "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY",
         )}
         env.update(HOME=str(home), PATH=str(launcher.parent) + ":/usr/bin:/bin:/usr/sbin:/sbin", DO_NOT_TRACK="1")
         command = ["sh", str(INSTALLER), str(source)]

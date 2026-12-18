@@ -85,7 +85,13 @@ async fn refresh_survives_revisit_and_profile_switch_ignores_old_completion() {
     });
     assert!(p.readings[&1].article.failed());
     assert_eq!(
-        p.readings[&1].article.result.as_ref().unwrap().profile,
+        p.readings[&1]
+            .article
+            .result
+            .as_ref()
+            .unwrap()
+            .model
+            .profile,
         Profile::Fast
     );
     let count = p.next_attempt;
@@ -109,7 +115,10 @@ fn source_snapshot_and_parent_publish_together_on_return() {
     p.key(KeyCode::Enter);
     let attempt = Attempt {
         id: 42,
-        profile: Profile::Thorough,
+        model: Model {
+            family: ModelFamily::Claude,
+            profile: Profile::Thorough,
+        },
         automatic: false,
         refresh: false,
     };
@@ -129,7 +138,7 @@ fn source_snapshot_and_parent_publish_together_on_return() {
         .iter()
         .any(|l| l.to_string().contains("Reply evidence.")));
     let reading = p.readings.get_mut(&1).unwrap();
-    reading.article.result.as_mut().unwrap().profile = Profile::Thorough;
+    reading.article.result.as_mut().unwrap().model.profile = Profile::Thorough;
     let source = screen(&mut p, &mut app, 120, 40);
     assert!(source.contains("source 1 of 1 · reply · Fast"));
     assert!(source.contains("Summary updated"));
@@ -254,7 +263,7 @@ fn revisiting_retained_results_names_actual_profiles_and_partial_updates() {
         p.key(KeyCode::Char('S'));
     }
     let reading = p.readings.get_mut(&1).unwrap();
-    reading.article.result.as_mut().unwrap().profile = Profile::Thorough;
+    reading.article.result.as_mut().unwrap().model.profile = Profile::Thorough;
     let rendered = screen(&mut p, &mut app, 120, 40);
     assert!(rendered.contains("✓ summary · Article Thorough · Discussion Fast"));
     assert!(rendered.contains("Article Thorough · Discussion Fast"));

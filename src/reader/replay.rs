@@ -33,6 +33,7 @@ async fn terminal() {
             client: reqwest::Client::new(),
             endpoint: format!("{base}chat/completions"),
             anthropic_endpoint: format!("{base}messages"),
+            mistral_endpoint: format!("{base}mistral/chat/completions"),
             response_log_dir: None,
             service: service.clone(),
         },

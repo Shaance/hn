@@ -26,7 +26,7 @@ impl Reader {
                             output: Output::Article(
                                 provider,
                                 network
-                                    .article(provider, &key, attempt.profile, &capture.input)
+                                    .article(provider, &key, attempt.model, &capture.input)
                                     .await,
                             ),
                         }
@@ -42,7 +42,7 @@ impl Reader {
                             ),
                         }
                     });
-                    reading.article.progress = Progress::Preparing(attempt, task, attempt.profile);
+                    reading.article.progress = Progress::Preparing(attempt, task, attempt.model);
                 }
             }
         }
@@ -60,7 +60,7 @@ impl Reader {
                             output: Output::Discussion(
                                 provider,
                                 network
-                                    .discussion(provider, &key, attempt.profile, &capture.input)
+                                    .discussion(provider, &key, attempt.model, &capture.input)
                                     .await,
                             ),
                         }
@@ -76,8 +76,7 @@ impl Reader {
                             ),
                         }
                     });
-                    reading.discussion.progress =
-                        Progress::Preparing(attempt, task, attempt.profile);
+                    reading.discussion.progress = Progress::Preparing(attempt, task, attempt.model);
                 }
             }
         }

@@ -149,10 +149,7 @@ async fn generate_with_another_profile_refetches_and_replaces_saved_summary() {
         1,
         "the restored Fast discussion also satisfies Generate"
     );
-    assert_eq!(
-        requests[0]["model"],
-        Profile::Fast.model(Provider::OpenRouter)
-    );
+    assert_eq!(requests[0]["model"], "anthropic/claude-haiku-5.5");
     let updated = store.load_article(1).unwrap();
     assert_eq!(updated.header.profile, Profile::Fast);
     assert_eq!(updated.data.article.text, "Summary of Refetched article");
@@ -418,4 +415,38 @@ async fn save_failure_shows_an_error_and_keeps_the_result_readable() {
         server.abort();
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[tokio::test]
+async fn restored_openrouter_mistral_record_regenerates_for_claude_fast() {
+    let root = temp_dir();
+    let mut store = SummaryStore::disk(root.clone());
+    let mistral_fast = Model {
+        family: ModelFamily::Mistral,
+        profile: Profile::Fast,
+    };
+    let mut saved_article = article(saved::now());
+    saved_article.header = saved::Header::new(1, Provider::OpenRouter, mistral_fast);
+    let mut saved_discussion = discussion(saved::now());
+    saved_discussion.header = saved::Header::new(1, Provider::OpenRouter, mistral_fast);
+    store.save_article(saved_article, false).unwrap();
+    store.save_discussion(saved_discussion).unwrap();
+
+    let (network, mut requests, server) = fixture("Refetched comment").await;
+    let mut p = reader(&root, network, Profile::Fast);
+    p.open(story(1));
+    assert!(screen(&mut p, &mut comments_app(), 120, 40).contains("Fast · Mistral 5"));
+    p.request(Request::Generate);
+    finish(&mut p).await;
+    let sent = provider_requests(&mut requests);
+    assert_eq!(sent.len(), 2);
+    assert!(sent
+        .iter()
+        .all(|b| b["model"] == "anthropic/claude-haiku-5.5"));
+    assert_eq!(
+        store.load_article(1).unwrap().header.model,
+        "anthropic/claude-haiku-5.5"
+    );
+    server.abort();
+    std::fs::remove_dir_all(root).unwrap();
 }

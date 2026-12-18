@@ -119,3 +119,31 @@ fn on_demand_button_summarizes_once_and_enabling_automatic_applies_to_an_idle_st
     assert_eq!((*fake.article_summary_requests.lock().unwrap(), *fake.summary_requests.lock().unwrap()), (3, 3));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn provider_and_openrouter_models_update_tiles_and_hide_family_control_for_direct_providers() {
+    let mut s = app(true, SavedView::in_memory());
+    scene_settings(&mut s);
+    let mut rt = rune::Runtime::new(s, view, (1180.0, 760.0), rune::Env::new(true, 1.0));
+    rt.frame(0.0);
+    let click = |rt: &mut rune::Runtime<App>, suffix: &str| {
+        let [x, y, w, h] = rt.elements().iter().find(|e| e.path.ends_with(suffix)).unwrap().rect;
+        rt.pointer_down(x + w / 2.0, y + h / 2.0);
+        rt.pointer_up(x + w / 2.0, y + h / 2.0);
+        rt.frame(0.0);
+    };
+    let text_of = |rt: &rune::Runtime<App>, key: &str| {
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.clone()).unwrap()
+    };
+    assert_eq!((text_of(&rt, "fast-model"), text_of(&rt, "thorough-model")), ("anthropic/claude-haiku-5.5".into(), "anthropic/claude-sonnet-5.5".into()));
+    for (suffix, fast, thorough, has_models) in [
+        ("settings-models/segment1", "mistralai/mistral-5-nano", "mistralai/mistral-5-flash", true),
+        ("settings-providers/segment1", "claude-haiku-5-5", "claude-sonnet-5-5", false),
+        ("settings-providers/segment2", "mistral-5-nano", "mistral-5-flash", false),
+    ] {
+        click(&mut rt, suffix);
+        assert_eq!((text_of(&rt, "fast-model"), text_of(&rt, "thorough-model")), (fast.into(), thorough.into()));
+        assert_eq!(rt.elements().iter().any(|e| e.key.as_deref() == Some("settings-models")), has_models);
+    }
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("input") && e.label.as_deref() == Some("Mistral key")));
+}

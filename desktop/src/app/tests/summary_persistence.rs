@@ -254,7 +254,7 @@ fn regeneration_replaces_successful_halves_and_keeps_failed_ones() {
     let updated: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(updated["article"]["text"], "Fresh article");
     assert_eq!(updated["provider"], "anthropic");
-    assert_eq!(updated["model"], Profile::Thorough.model(Provider::Anthropic));
+    assert_eq!(updated["model"], "claude-sonnet-5-5");
     assert_eq!(std::fs::read(&discussion_path).unwrap(), original_discussion);
     assert!(matches!(app.story.as_ref().unwrap().summary, crate::story::SummaryState::Failed { .. }));
     assert!(app.story.as_ref().unwrap().summary.readable().is_some());
@@ -327,7 +327,7 @@ fn provenance_is_captured_when_each_request_starts() {
         let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join(format!("1.{part}.json"))).unwrap()).unwrap();
         assert_eq!(saved["provider"], "open_router");
         assert_eq!(saved["profile"], "fast");
-        assert_eq!(saved["model"], Profile::Fast.model(Provider::OpenRouter));
+        assert_eq!(saved["model"], "anthropic/claude-haiku-5.5");
         assert!(!saved.to_string().contains("fixture"), "credentials never enter the store");
     }
     std::fs::remove_dir_all(dir).unwrap();
@@ -349,6 +349,7 @@ fn headless_construction_does_not_touch_state_directory() {
             .env("XDG_DATA_HOME", &dir)
             .env_remove("OPENROUTER_API_KEY")
             .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("MISTRAL_API_KEY")
             .output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         assert!(!dir.exists(), "headless construction must not access the state directory");
