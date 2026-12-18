@@ -10,9 +10,10 @@ from terminal_capture import TUI
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 parser=argparse.ArgumentParser()
-parser.add_argument('--provider',choices=['openrouter','anthropic'],default='openrouter')
+parser.add_argument('--provider',choices=['openrouter','anthropic','mistral'],default='openrouter')
 provider=parser.parse_args().provider
-key_name='ANTHROPIC_API_KEY' if provider=='anthropic' else 'OPENROUTER_API_KEY'
+key_names={'openrouter':'OPENROUTER_API_KEY','anthropic':'ANTHROPIC_API_KEY','mistral':'MISTRAL_API_KEY'}
+key_name=key_names[provider]
 key=os.environ.get(key_name, "")
 keyfile=ROOT/".env.local"
 if not key and keyfile.exists():
@@ -21,7 +22,11 @@ if not key and keyfile.exists():
             key=line.split("=",1)[1].strip().strip("\"'")
 assert key, f"Set {key_name} or add it to .env.local"
 os.environ[key_name]=key
-os.environ.pop('OPENROUTER_API_KEY' if provider=='anthropic' else 'ANTHROPIC_API_KEY',None)
+for other in key_names.values():
+    if other!=key_name:
+        os.environ.pop(other,None)
+fast_label,thorough_label=('Fast · Mistral 5','Thorough · Mistral 5') if provider=='mistral' else ('Fast','Thorough')
+fast_name,thorough_name=('Mistral 5 Nano','Mistral 5 Flash') if provider=='mistral' else ('Haiku 5.5','Sonnet 5.5')
 
 def fetch(url):
     with urllib.request.urlopen(url,timeout=25) as response:return json.load(response)
@@ -37,9 +42,9 @@ try:
     app.wait(lambda t:'points' in t,timeout=30);app.key('4');app.wait(lambda t:item['title'] in t)
     app.key('c');app.wait(lambda t:'S summarize' in t)
     started=time.monotonic();app.key('S')
-    app.wait(lambda t:'✓ summary · Fast' in t or '! summary incomplete · M retry' in t or 'key rejected' in t,timeout=120)
-    app.capture('fast-ready');assert '✓ summary · Fast' in app.text(),app.text()
-    assert 'ARTICLE  Fast' in app.text() and 'DISCUSSION  Fast' in app.text()
+    app.wait(lambda t:f'✓ summary · {fast_label}' in t or '! summary incomplete · M retry' in t or 'key rejected' in t,timeout=120)
+    app.capture('fast-ready');assert f'✓ summary · {fast_label}' in app.text(),app.text()
+    assert f'ARTICLE  {fast_label}' in app.text() and f'DISCUSSION  {fast_label}' in app.text()
     print(f'PASS live Fast article + discussion in {time.monotonic()-started:.1f}s',flush=True)
     app.key('jjj')
     def comments():
@@ -51,21 +56,21 @@ try:
     assert after==before, 'Summary toggle moved the visible comments'
     print('PASS summary hide/show preserves visible comments',flush=True)
     app.key('\t');app.key('\r');assert re.search(r'^  CITED COMMENT  .+ · #\d+', app.text(), re.M);app.capture('captured-source');app.key('\x1b')
-    assert '✓ summary · Fast' in app.text();app.capture('fast-source-back')
-    app.key('M');assert key not in app.text();app.key('\t');assert 'Haiku 5.5' in app.text();app.capture('settings-fast');app.key(' ');assert 'Sonnet 5.5' in app.text();app.capture('settings-thorough');started=time.monotonic();app.key('\r')
-    assert 'ARTICLE  Fast' in app.text(), 'Upgrade removed current article'
+    assert f'✓ summary · {fast_label}' in app.text();app.capture('fast-source-back')
+    app.key('M');assert key not in app.text();app.key('\t');assert fast_name in app.text();app.capture('settings-fast');app.key(' ');assert thorough_name in app.text();app.capture('settings-thorough');started=time.monotonic();app.key('\r')
+    assert f'ARTICLE  {fast_label}' in app.text(), 'Upgrade removed current article'
     app.capture('thorough-upgrading')
-    app.wait(lambda t:('✓ summary · Thorough' in t and 'ARTICLE  Thorough' in t and 'DISCUSSION  Thorough' in t) or '! summary incomplete · M retry' in t,timeout=120)
-    app.capture('thorough-ready');assert '✓ summary · Thorough' in app.text(),app.text()
+    app.wait(lambda t:(f'✓ summary · {thorough_label}' in t and f'ARTICLE  {thorough_label}' in t and f'DISCUSSION  {thorough_label}' in t) or '! summary incomplete · M retry' in t,timeout=120)
+    app.capture('thorough-ready');assert f'✓ summary · {thorough_label}' in app.text(),app.text()
     print(f'PASS live Thorough upgrade in {time.monotonic()-started:.1f}s; old result remained readable',flush=True)
     # A revisit must reuse the completed snapshot, with no loading state.
-    app.key('\x1b');app.key('c');assert '✓ summary · Thorough' in app.text();assert 'updating ·' not in app.text()
-    app.key('M');app.key('\r');assert '✓ summary · Thorough' in app.text()
-    config=json.loads((work/'data/config/hn/summary.json').read_text());assert not config['automatic'];assert config['profile']=='thorough';assert not config['api_key'];assert not config['anthropic_api_key'];assert config['provider']=={'openrouter':'open_router','anthropic':'anthropic'}[provider]
+    app.key('\x1b');app.key('c');assert f'✓ summary · {thorough_label}' in app.text();assert 'updating ·' not in app.text()
+    app.key('M');app.key('\r');assert f'✓ summary · {thorough_label}' in app.text()
+    config=json.loads((work/'data/config/hn/summary.json').read_text());assert not config['automatic'];assert config['profile']=='thorough';assert not config['api_key'];assert not config['anthropic_api_key'];assert not config['mistral_api_key'];assert config['provider']=={'openrouter':'open_router','anthropic':'anthropic','mistral':'mistral'}[provider]
     print('PASS source/back, retained result on revisit, Auto off, environment key not persisted',flush=True)
     app.key('M');app.key('\t\t');started=time.monotonic();app.key('\r')
-    app.wait(lambda t:'✓ summary · Thorough' in t or '! summary incomplete · M retry' in t,timeout=120)
-    app.capture('refreshed');assert '✓ summary · Thorough' in app.text(),app.text()
+    app.wait(lambda t:f'✓ summary · {thorough_label}' in t or '! summary incomplete · M retry' in t,timeout=120)
+    app.capture('refreshed');assert f'✓ summary · {thorough_label}' in app.text(),app.text()
     print(f'PASS explicit refresh with Auto off in {time.monotonic()-started:.1f}s',flush=True)
     # Exercise the live comment tree with the summary hidden.
     app.key('S');app.key('g')

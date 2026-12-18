@@ -1,6 +1,6 @@
 //! Summary provider HTTP boundary. Endpoints are injected in boundary tests.
 use super::{
-    config::{Profile, Provider},
+    config::{Model, ModelFamily, Profile, Provider},
     sources, summary_prompts, Article, ArticleCapture, Discussion, DiscussionCapture, Failure,
 };
 use crate::HackerNewsCliServiceImpl;
@@ -18,6 +18,7 @@ pub struct Network {
     pub service: HackerNewsCliServiceImpl,
     pub endpoint: String,
     pub anthropic_endpoint: String,
+    pub mistral_endpoint: String,
     pub response_log_dir: Option<PathBuf>,
 }
 impl Default for Network {
@@ -31,6 +32,7 @@ impl Default for Network {
                 .expect("HTTP client"),
             endpoint: "https://openrouter.ai/api/v1/chat/completions".into(),
             anthropic_endpoint: "https://api.anthropic.com/v1/messages".into(),
+            mistral_endpoint: "https://api.mistral.ai/v1/chat/completions".into(),
             response_log_dir: super::saved::state_root().map(|root| root.join("summary-responses")),
         }
     }
@@ -40,7 +42,7 @@ impl Network {
         &self,
         provider: Provider,
         key: &str,
-        profile: Profile,
+        model: Model,
         captured: &ArticleCapture,
     ) -> Result<Article, Failure> {
         if captured.text.trim().is_empty() {
@@ -53,7 +55,7 @@ impl Network {
             .complete(
                 provider,
                 key,
-                profile,
+                model,
                 summary_prompts::ARTICLE,
                 json!({"title": captured.title, "article": captured.text}),
                 schema,
@@ -71,7 +73,7 @@ impl Network {
         &self,
         provider: Provider,
         key: &str,
-        profile: Profile,
+        model: Model,
         captured: &DiscussionCapture,
     ) -> Result<Discussion, Failure> {
         let readable: Vec<_> = captured
@@ -90,11 +92,14 @@ impl Network {
             .map(|s| json!({"id":s.id,"parent":s.parent,"author":s.author,"text":s.excerpt}))
             .collect();
         let mut schema = json!({"type":"object","properties":{"overview":{"type":"string"},"points":{"type":"array","minItems":1,"items":{"type":"object","properties":{"text":{"type":"string"},"sources":{"type":"array","minItems":1,"items":{"type":"integer","enum":readable.iter().map(|source| source.id).collect::<Vec<_>>()}}},"required":["text","sources"],"additionalProperties":false}}},"required":["overview","points"],"additionalProperties":false});
-        // Native Anthropic JSON outputs do not support maxItems; the Fast prompt still asks for 1–3.
-        if profile == Profile::Fast && provider == Provider::OpenRouter {
+        // maxItems is enabled only on OpenRouter Claude where proven; the Fast prompt still asks for 1–3.
+        if model.profile == Profile::Fast
+            && provider == Provider::OpenRouter
+            && model.family == ModelFamily::Claude
+        {
             schema["properties"]["points"]["maxItems"] = json!(3);
         }
-        let prompt = match profile {
+        let prompt = match model.profile {
             Profile::Fast => summary_prompts::FAST_DISCUSSION,
             Profile::Thorough => summary_prompts::THOROUGH_DISCUSSION,
         };
@@ -102,7 +107,7 @@ impl Network {
             .complete(
                 provider,
                 key,
-                profile,
+                model,
                 prompt,
                 json!({"title":captured.title,"post":captured.post,"comments":comments}),
                 schema,
@@ -140,22 +145,32 @@ impl Network {
         &self,
         provider: Provider,
         key: &str,
-        profile: Profile,
+        model: Model,
         prompt: &str,
         input: Value,
         schema: Value,
     ) -> Result<Value, Failure> {
+        let model = Model::new(provider, model.family, model.profile);
         let label = provider.label();
+        let max_tokens = match model.family {
+            ModelFamily::Claude => 4096,
+            ModelFamily::Mistral => 8192,
+        };
         let body = match provider {
             Provider::OpenRouter => {
-                json!({"model":profile.model(provider),"messages":[{"role":"system","content":prompt},{"role":"user","content":input.to_string()}],
-                "max_tokens":4096,"reasoning":{"effort":"low","exclude":true},
+                json!({"model":model.id(provider),"messages":[{"role":"system","content":prompt},{"role":"user","content":input.to_string()}],
+                "max_tokens":max_tokens,"reasoning":{"effort":"low","exclude":true},
                 "provider":{"require_parameters":true},"response_format":{"type":"json_schema","json_schema":{"name":"summary","strict":true,"schema":schema}}})
             }
-            Provider::Anthropic => json!({"model":profile.model(provider),"system":prompt,
+            Provider::Anthropic => json!({"model":model.id(provider),"system":prompt,
                 "messages":[{"role":"user","content":input.to_string()}],"max_tokens":4096,
                 "thinking":{"type":"adaptive","display":"omitted"},
                 "output_config":{"effort":"low","format":{"type":"json_schema","schema":schema}}}),
+            Provider::Mistral => {
+                json!({"model":model.id(provider),"messages":[{"role":"system","content":prompt},{"role":"user","content":input.to_string()}],
+                "max_tokens":max_tokens,"reasoning_effort":"low",
+                "response_format":{"type":"json_schema","json_schema":{"name":"summary","strict":true,"schema":schema}}})
+            }
         };
         let request = match provider {
             Provider::OpenRouter => self.client.post(&self.endpoint),
@@ -163,6 +178,7 @@ impl Network {
                 .client
                 .post(&self.anthropic_endpoint)
                 .header("anthropic-version", "2026-10-21"),
+            Provider::Mistral => self.client.post(&self.mistral_endpoint),
         };
         let response = request
             .bearer_auth(key)
@@ -176,6 +192,7 @@ impl Network {
             .get(match provider {
                 Provider::OpenRouter => "x-request-id",
                 Provider::Anthropic => "request-id",
+                Provider::Mistral => "mistral-correlation-id",
             })
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
@@ -187,7 +204,7 @@ impl Network {
         if let (Some(directory), Ok(raw)) = (&self.response_log_dir, &raw) {
             let record = json!({
                 "timestamp": chrono::Utc::now().to_rfc3339(),
-                "provider": label, "model": profile.model(provider), "profile": profile.label(),
+                "provider": label, "model": model.id(provider), "profile": model.profile.label(),
                 "section": if input.get("comments").is_some() { "discussion" } else { "article" },
                 "title": input.get("title").and_then(Value::as_str), "http_status": status.as_u16(),
                 "request_id": request_id, "generation_id": value.as_ref().and_then(|v| v.get("id")).and_then(Value::as_str),
@@ -226,25 +243,31 @@ impl Network {
             )));
         }
         let text = match provider {
-            Provider::OpenRouter => {
-                if value["choices"][0]["finish_reason"] == "length" {
-                    return Err(Failure::new("Summary was cut short. M → Enter Retry"));
+            Provider::OpenRouter | Provider::Mistral => {
+                match value["choices"][0]["finish_reason"].as_str() {
+                    Some("length" | "model_length") => {
+                        return Err(Failure::new("Summary was cut short. M → Enter Retry"));
+                    }
+                    Some("error") => {
+                        return Err(Failure::new(format!(
+                            "{label} provider could not complete the summary. M → Enter Retry"
+                        )));
+                    }
+                    _ => {}
                 }
-                value["choices"][0]["message"]["content"]
-                    .as_str()
-                    .map(str::to_owned)
+                match &value["choices"][0]["message"]["content"] {
+                    Value::String(text) => Some(text.clone()),
+                    Value::Array(blocks) => Some(text_blocks(blocks)),
+                    _ => None,
+                }
             }
             Provider::Anthropic => {
                 if value["stop_reason"] == "max_tokens" {
                     return Err(Failure::new("Summary was cut short. M → Enter Retry"));
                 }
-                value["content"].as_array().map(|blocks| {
-                    blocks
-                        .iter()
-                        .filter(|block| block["type"] == "text")
-                        .filter_map(|block| block["text"].as_str())
-                        .collect::<String>()
-                })
+                value["content"]
+                    .as_array()
+                    .map(|blocks| text_blocks(blocks))
             }
         }
         .filter(|text| !text.is_empty())
@@ -252,6 +275,14 @@ impl Network {
         serde_json::from_str(&text)
             .map_err(|_| Failure::new("Summary format was invalid. M → Enter Retry"))
     }
+}
+
+fn text_blocks(blocks: &[Value]) -> String {
+    blocks
+        .iter()
+        .filter(|block| block["type"] == "text")
+        .filter_map(|block| block["text"].as_str())
+        .collect()
 }
 
 fn write_response_log(directory: &Path, mut record: Value, key: &str) -> std::io::Result<()> {

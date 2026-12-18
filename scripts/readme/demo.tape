@@ -13,7 +13,7 @@ Set CursorBlink false
 Set Theme { "name": "hn-dark", "background": "#151425", "foreground": "#e1e5e5", "cursor": "#e1e5e5", "selection": "#25322f", "black": "#151425", "red": "#ee8a8a", "green": "#8fd1ae", "yellow": "#f3b77b", "blue": "#80c9d5", "purple": "#c3a6e0", "cyan": "#80c9d5", "white": "#e1e5e5", "brightBlack": "#353d40", "brightRed": "#ee8a8a", "brightGreen": "#8fd1ae", "brightYellow": "#f3b77b", "brightBlue": "#80c9d5", "brightPurple": "#c3a6e0", "brightCyan": "#80c9d5", "brightWhite": "#ffffff" }
 
 Hide
-Type "d=$(mktemp -d) && unset OPENROUTER_API_KEY ANTHROPIC_API_KEY && XDG_CONFIG_HOME=$d XDG_DATA_HOME=$d XDG_STATE_HOME=$d HN_THEME=dark ./target/release/hn" Enter
+Type "d=$(mktemp -d) && unset OPENROUTER_API_KEY ANTHROPIC_API_KEY MISTRAL_API_KEY && XDG_CONFIG_HOME=$d XDG_DATA_HOME=$d XDG_STATE_HOME=$d HN_THEME=dark ./target/release/hn" Enter
 Wait+Screen@20s /DISCUSSION PREVIEW/
 Sleep 1s
 Show

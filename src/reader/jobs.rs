@@ -13,7 +13,7 @@ pub struct Completion {
     pub output: Output,
 }
 impl<T, C, S> Section<T, C, S> {
-    pub(super) fn queue(&mut self, profile: Profile, next: &mut u64, request: Request) {
+    pub(super) fn queue(&mut self, model: Model, next: &mut u64, request: Request) {
         if matches!(request, Request::Automatic | Request::Missing) && self.requested() {
             return;
         }
@@ -21,12 +21,12 @@ impl<T, C, S> Section<T, C, S> {
             return;
         }
         if !matches!(request, Request::Refresh) {
-            if matches!(self.progress, Progress::Queued(a) | Progress::Running(a) if a.profile == profile)
+            if matches!(self.progress, Progress::Queued(a) | Progress::Running(a) if a.model == model)
             {
                 return;
             }
             if self.result.as_ref().is_some_and(|r| {
-                r.profile == profile
+                r.model == model
                     && r.capture().is_none_or(|original| {
                         self.capture
                             .as_ref()
@@ -39,7 +39,7 @@ impl<T, C, S> Section<T, C, S> {
                 return;
             }
             if let Progress::Preparing(attempt, _, desired) = &mut self.progress {
-                *desired = profile;
+                *desired = model;
                 attempt.automatic = false;
                 return;
             }
@@ -54,7 +54,7 @@ impl<T, C, S> Section<T, C, S> {
         *next += 1;
         self.progress = Progress::Queued(Attempt {
             id: *next,
-            profile,
+            model,
             automatic: matches!(request, Request::Automatic),
             refresh: matches!(request, Request::Refresh)
                 || refreshing
@@ -82,19 +82,19 @@ impl<T, C, S> Section<T, C, S> {
             self.cancel_preparation();
         }
     }
-    pub(super) fn invalidate_pending(&mut self, active: bool, profile: Profile, next: &mut u64) {
+    pub(super) fn invalidate_pending(&mut self, active: bool, model: Model, next: &mut u64) {
         if self.pending() {
             self.cancel_preparation();
             // Discard any completion from an attempt already submitted with the old key.
             self.progress = Progress::Idle;
             if active {
-                self.queue(profile, next, Request::Generate);
+                self.queue(model, next, Request::Generate);
             }
         }
     }
-    pub(super) fn retry_auth_failure(&mut self, profile: Profile, next: &mut u64) {
+    pub(super) fn retry_auth_failure(&mut self, model: Model, next: &mut u64) {
         if matches!(&self.progress, Progress::Failed(_, error) if error.auth) {
-            self.queue(profile, next, Request::Retry);
+            self.queue(model, next, Request::Retry);
         }
     }
     fn prepared(&mut self, attempt: Attempt, result: Result<Capture<C>, Failure>) {
@@ -105,7 +105,7 @@ impl<T, C, S> Section<T, C, S> {
             return;
         }
         let next = Attempt {
-            profile: desired,
+            model: desired,
             ..current
         };
         self.progress = match result {
@@ -129,7 +129,7 @@ impl<T, C, S> Section<T, C, S> {
                 self.progress = Progress::Idle;
                 Some(Completed {
                     value,
-                    profile: attempt.profile,
+                    model: attempt.model,
                     basis: Basis::Captured(
                         self.capture
                             .as_ref()
@@ -150,23 +150,26 @@ impl Reader {
         if self.needs_key_repair() {
             return;
         }
+        let model = self.config.model();
         let Some(reading) = self.active.and_then(|id| self.readings.get_mut(&id)) else {
             return;
         };
         reading
             .article
-            .queue(self.config.profile, &mut self.next_attempt, request);
+            .queue(model, &mut self.next_attempt, request);
         // A source view retains its parent result until returning.
-        if reading.staged.as_ref().is_some_and(|(r, _, _)| {
-            matches!(request, Request::Generate) && r.profile != self.config.profile
-        }) || matches!(request, Request::Refresh)
+        if reading
+            .staged
+            .as_ref()
+            .is_some_and(|(r, _, _)| matches!(request, Request::Generate) && r.model != model)
+            || matches!(request, Request::Refresh)
         {
             reading.staged = None;
         }
         if reading.staged.is_none() {
             reading
                 .discussion
-                .queue(self.config.profile, &mut self.next_attempt, request);
+                .queue(model, &mut self.next_attempt, request);
         }
         self.start_queued();
     }
@@ -192,7 +195,7 @@ impl Reader {
                     {
                         saved = store.save_article(
                             Record {
-                                header: Header::new(reading.story.id, provider, value.profile),
+                                header: Header::new(reading.story.id, provider, value.model),
                                 data: ArticleData {
                                     article: value.value.clone(),
                                     partial: capture.input.partial,
@@ -268,7 +271,7 @@ pub(super) fn save_discussion(
         return Ok(());
     };
     store.save_discussion(Record {
-        header: Header::new(story_id, provider, result.profile),
+        header: Header::new(story_id, provider, result.model),
         data: DiscussionData {
             discussion: result.value.clone(),
             context: DiscussionContext {

@@ -28,6 +28,7 @@ pub(crate) async fn serve(
         client: Client::new(),
         endpoint: format!("{base}chat/completions"),
         anthropic_endpoint: format!("{base}messages"),
+        mistral_endpoint: format!("{base}mistral/chat/completions"),
         response_log_dir: None,
         service: HackerNewsCliServiceImpl::new_with_client(HackerNewsClientImpl::with_config(
             HackerNewsClientConfig {
@@ -40,9 +41,12 @@ pub(crate) async fn serve(
 }
 #[tokio::test]
 async fn profiles_send_structured_requests_and_parse_provider_content() {
-    for (profile, model) in [
-        (Profile::Fast, "anthropic/claude-haiku-5.5"),
-        (Profile::Thorough, "anthropic/claude-sonnet-5.5"),
+    use {ModelFamily as F, Profile as P};
+    for (family, profile, model_id, max_tokens) in [
+        (F::Claude, P::Fast, "anthropic/claude-haiku-5.5", 4096),
+        (F::Claude, P::Thorough, "anthropic/claude-sonnet-5.5", 4096),
+        (F::Mistral, P::Fast, "mistralai/mistral-5-nano", 8192),
+        (F::Mistral, P::Thorough, "mistralai/mistral-5-flash", 8192),
     ] {
         let body = json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"summary\":\"A source-backed claim.\"}"}}]}).to_string();
         let (network, request) = server(200, body).await;
@@ -50,7 +54,7 @@ async fn profiles_send_structured_requests_and_parse_provider_content() {
             .complete(
                 Provider::OpenRouter,
                 "test-key",
-                profile,
+                Model { family, profile },
                 "Summarize",
                 json!({"article":"Source"}),
                 json!({"type":"object"}),
@@ -59,7 +63,8 @@ async fn profiles_send_structured_requests_and_parse_provider_content() {
             .unwrap();
         assert_eq!(output["summary"], "A source-backed claim.");
         let sent = request.await.unwrap();
-        assert_eq!(sent["model"], model);
+        assert_eq!(sent["model"], model_id);
+        assert_eq!(sent["max_tokens"], max_tokens);
         assert_eq!(sent["reasoning"]["effort"], "low");
         assert_eq!(sent["response_format"]["type"], "json_schema");
         assert_eq!(sent["response_format"]["json_schema"]["strict"], true);
@@ -69,12 +74,20 @@ async fn profiles_send_structured_requests_and_parse_provider_content() {
 }
 #[tokio::test]
 async fn discussion_profiles_select_tested_prompts_and_keep_source_input_independent() {
+    use {ModelFamily as F, Profile as P};
     let captured = crate::reader::tests::discussion_capture();
     let mut inputs = Vec::new();
     // Start with Thorough: it must also work without generating Fast first.
-    for (profile, count, model) in [
-        (Profile::Thorough, 4, "anthropic/claude-sonnet-5.5"),
-        (Profile::Fast, 3, "anthropic/claude-haiku-5.5"),
+    for (family, profile, count, model_id, expect_max_items) in [
+        (
+            F::Claude,
+            P::Thorough,
+            4,
+            "anthropic/claude-sonnet-5.5",
+            false,
+        ),
+        (F::Claude, P::Fast, 3, "anthropic/claude-haiku-5.5", true),
+        (F::Mistral, P::Fast, 3, "mistralai/mistral-5-nano", false),
     ] {
         let points: Vec<_> = (0..count)
             .map(|i| json!({"text":format!("Useful insight {i}."),"sources":[10]}))
@@ -83,12 +96,17 @@ async fn discussion_profiles_select_tested_prompts_and_keep_source_input_indepen
         let body = json!({"choices":[{"message":{"content":content.to_string()}}]}).to_string();
         let (network, request) = server(200, body).await;
         let output = network
-            .discussion(Provider::OpenRouter, "test-key", profile, &captured)
+            .discussion(
+                Provider::OpenRouter,
+                "test-key",
+                Model { family, profile },
+                &captured,
+            )
             .await
             .unwrap();
         assert_eq!(output.points.len(), count, "Keep every returned insight");
         let sent = request.await.unwrap();
-        assert_eq!(sent["model"], model);
+        assert_eq!(sent["model"], model_id);
         assert_eq!(sent["reasoning"]["effort"], "low");
         let messages = sent["messages"].as_array().unwrap();
         assert_eq!(messages.len(), 2, "Only instructions and captured evidence");
@@ -99,13 +117,16 @@ async fn discussion_profiles_select_tested_prompts_and_keep_source_input_indepen
             Profile::Fast => {
                 assert!(prompt.contains("1–3 useful insights, NEVER more than three"));
                 assert!(!prompt.contains("include an additional point"));
-                assert_eq!(point_schema["maxItems"], 3);
             }
             Profile::Thorough => {
                 assert!(prompt.contains("include an additional point when needed"));
                 assert!(!prompt.contains("NEVER more than three"));
-                assert!(point_schema.get("maxItems").is_none());
             }
+        }
+        if expect_max_items {
+            assert_eq!(point_schema["maxItems"], 3);
+        } else {
+            assert!(point_schema.get("maxItems").is_none());
         }
         let input: Value = serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
         let comments: Vec<_> = captured
@@ -120,6 +141,7 @@ async fn discussion_profiles_select_tested_prompts_and_keep_source_input_indepen
         inputs.push(input);
     }
     assert_eq!(inputs[0], inputs[1]);
+    assert_eq!(inputs[0], inputs[2]);
 }
 
 #[tokio::test]
@@ -153,7 +175,7 @@ async fn provider_failures_offer_key_repair_or_retry_without_leaking_response() 
             .complete(
                 Provider::OpenRouter,
                 "test-key",
-                Profile::Fast,
+                Model::default(),
                 "Summarize",
                 json!({}),
                 json!({}),
@@ -193,7 +215,12 @@ async fn discussion_publishes_only_citations_from_its_captured_sources() {
         captured.sources[1].text = "文".repeat(1801);
         captured.sources[1].excerpt = "文".repeat(1800);
         let result = network
-            .discussion(Provider::OpenRouter, "test-key", Profile::Fast, &captured)
+            .discussion(
+                Provider::OpenRouter,
+                "test-key",
+                Model::default(),
+                &captured,
+            )
             .await;
         if source_id == 11 {
             let result = result.unwrap();
@@ -225,7 +252,12 @@ async fn discussion_rejects_single_word_stubs_instead_of_displaying_them() {
         let (network, request) = server(200, body).await;
         let captured = crate::reader::tests::discussion_capture();
         let error = network
-            .discussion(Provider::OpenRouter, "test-key", Profile::Fast, &captured)
+            .discussion(
+                Provider::OpenRouter,
+                "test-key",
+                Model::default(),
+                &captured,
+            )
             .await
             .unwrap_err();
         assert!(error.message.contains("incomplete"), "{content}");
@@ -240,7 +272,10 @@ async fn article_parses_provider_summary() {
         .article(
             Provider::OpenRouter,
             "test-key",
-            Profile::Thorough,
+            Model {
+                family: ModelFamily::Claude,
+                profile: Profile::Thorough,
+            },
             &ArticleCapture {
                 title: "An example story".into(),
                 text: "Source text".into(),
@@ -287,7 +322,10 @@ async fn response_logs_preserve_bodies_and_ids_without_credentials_or_behavior_c
             .complete(
                 Provider::OpenRouter,
                 key,
-                Profile::Thorough,
+                Model {
+                    family: ModelFamily::Claude,
+                    profile: Profile::Thorough,
+                },
                 "Summarize",
                 json!({"title":key,"comments":[]}),
                 json!({}),
@@ -307,10 +345,7 @@ async fn response_logs_preserve_bodies_and_ids_without_credentials_or_behavior_c
         let record: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(record["http_status"], status);
         assert_eq!(record["request_id"], "request-test-1");
-        assert_eq!(
-            record["model"],
-            Profile::Thorough.model(Provider::OpenRouter)
-        );
+        assert_eq!(record["model"], "anthropic/claude-sonnet-5.5");
         assert_eq!(record["section"], "discussion");
         assert_eq!(record["title"], "[REDACTED]");
         assert!(
@@ -350,7 +385,7 @@ async fn response_logs_preserve_bodies_and_ids_without_credentials_or_behavior_c
         .complete(
             Provider::OpenRouter,
             key,
-            Profile::Fast,
+            Model::default(),
             "Summarize",
             json!({}),
             json!({}),
@@ -361,4 +396,112 @@ async fn response_logs_preserve_bodies_and_ids_without_credentials_or_behavior_c
     request.await.unwrap();
     assert_eq!(std::fs::read_to_string(blocked).unwrap(), "keep");
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[tokio::test]
+async fn mistral_provider_requests_chunk_parsing_and_failures() {
+    let captured = crate::reader::tests::discussion_capture();
+    let dir = crate::reader::saved::tests::temp_dir();
+    let key = "mistral-secret-key";
+    for (profile, model_id, chunked) in [
+        (Profile::Fast, "mistral-5-nano", false),
+        (Profile::Thorough, "mistral-5-flash", true),
+    ] {
+        let payload = json!({"overview":"Discussion topic.","points":[{"text":"Grounded point.","sources":[11]}]}).to_string();
+        let content = if chunked {
+            json!([{"type":"thinking","thinking":[{"type":"text","text":"reasoning"}]},{"type":"text","text":payload}])
+        } else {
+            Value::String(payload)
+        };
+        let (mut network, mut requests, server) = serve(move |path, _, headers| {
+            assert_eq!(path, "/mistral/chat/completions");
+            assert!(headers.to_lowercase().contains(&format!("authorization: bearer {key}\r\n")));
+            (200, json!({"id":"cmpl-mistral","choices":[{"finish_reason":"stop","message":{"content":content}}]}).to_string())
+        })
+        .await;
+        let logs = dir.join(model_id);
+        network.response_log_dir = Some(logs.clone());
+        // Pass Claude family intentionally to prove Provider::Mistral normalizes to Mistral 5.
+        let model = Model {
+            family: ModelFamily::Claude,
+            profile,
+        };
+        let result = network
+            .discussion(Provider::Mistral, key, model, &captured)
+            .await
+            .unwrap();
+        assert_eq!(result.points[0].text, "Grounded point.");
+        let (_, sent) = requests.recv().await.unwrap();
+        assert_eq!(
+            (
+                &sent["model"],
+                &sent["max_tokens"],
+                &sent["reasoning_effort"]
+            ),
+            (&json!(model_id), &json!(8192), &json!("low"))
+        );
+        assert!(sent.get("reasoning").is_none() && sent.get("provider").is_none());
+        assert!(
+            sent["response_format"]["json_schema"]["schema"]["properties"]["points"]
+                .get("maxItems")
+                .is_none()
+        );
+        let entry = std::fs::read_dir(&logs)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let record: Value = serde_json::from_slice(&std::fs::read(entry).unwrap()).unwrap();
+        assert_eq!(
+            (&record["provider"], &record["model"], &record["request_id"]),
+            (
+                &json!("Mistral"),
+                &json!(model_id),
+                &json!("mistral-correlation-test-1")
+            )
+        );
+        assert!(!record.to_string().contains(key));
+        server.abort();
+    }
+    let finish =
+        |r, c| json!({"choices":[{"finish_reason":r,"message":{"content":c}}]}).to_string();
+    let article = ArticleCapture {
+        title: "Story".into(),
+        text: "Body".into(),
+        partial: false,
+    };
+    let cases = [
+        (
+            401,
+            r#"{"message":"bad"}"#.into(),
+            true,
+            "Mistral rejected the key",
+        ),
+        (200, finish("length", json!("{}")), false, "cut short"),
+        (200, finish("model_length", json!("{}")), false, "cut short"),
+        (
+            200,
+            finish("error", json!("{}")),
+            false,
+            "Mistral provider could not complete",
+        ),
+        (
+            200,
+            finish("stop", json!([{"type":"thinking","thinking":[]}])),
+            false,
+            "Mistral returned no summary",
+        ),
+    ];
+    for (status, body, auth, expected) in cases {
+        let (network, request) = server(status, body).await;
+        let error = network
+            .article(Provider::Mistral, key, Model::default(), &article)
+            .await
+            .unwrap_err();
+        assert_eq!(error.auth, auth);
+        assert!(error.message.contains(expected), "{}", error.message);
+        request.await.unwrap();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

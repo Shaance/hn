@@ -16,7 +16,7 @@ In a dedicated shell, set these variables before launching either app. Both apps
 ```sh
 scratch=$(mktemp -d /tmp/hn-contrib.XXXXXX)
 export XDG_STATE_HOME="$scratch/state" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-unset OPENROUTER_API_KEY ANTHROPIC_API_KEY
+unset OPENROUTER_API_KEY ANTHROPIC_API_KEY MISTRAL_API_KEY
 ```
 
 These paths isolate local state, summary settings, and saved stories. Use a fresh directory for a clean run. Launch directly with Cargo to avoid loading keys from an env file through the terminal development wrapper.

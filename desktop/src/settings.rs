@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use hn_lib::reader::{self, Config, Profile, Provider};
+use hn_lib::reader::{self, Config, Model, ModelFamily, Profile, Provider};
 use rune::TextEdit;
 
 mod view;
@@ -73,6 +73,10 @@ impl Settings {
 
     pub fn set_profile(&mut self, profile: Profile) {
         self.draft.profile = profile;
+    }
+
+    pub fn set_openrouter_models(&mut self, family: ModelFamily) {
+        self.draft.openrouter_models = family;
     }
 
     /// Replace the key field's contents, as typing or pasting does. `replace_text` zeroes the

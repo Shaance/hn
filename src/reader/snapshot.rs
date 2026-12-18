@@ -41,7 +41,7 @@ impl Reader {
             value: Article {
                 text: summary.clone(),
             },
-            profile: Profile::Fast,
+            model: Model::default(),
             basis: Basis::Captured(capture),
         });
     }
@@ -106,7 +106,15 @@ async fn prepare_with_network(
                 partial: article.partial,
             };
             match network
-                .article(config.provider, config.key(), Profile::Fast, &captured)
+                .article(
+                    config.provider,
+                    config.key(),
+                    Model {
+                        profile: Profile::Fast,
+                        ..config.model()
+                    },
+                    &captured,
+                )
                 .await
             {
                 Ok(summary) if summary.text.split_whitespace().count() >= 40 => {

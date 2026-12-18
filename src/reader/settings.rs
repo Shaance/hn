@@ -1,5 +1,5 @@
 use super::{
-    config::{Profile, Provider},
+    config::{Config, ModelFamily, Profile, Provider},
     Reader, Request,
 };
 use crate::ui::widgets::render_modal;
@@ -10,12 +10,17 @@ use ratatui::{
     Frame,
 };
 
+const OPENROUTER_CYCLE: [(ModelFamily, Profile); 4] = [
+    (ModelFamily::Claude, Profile::Fast),
+    (ModelFamily::Claude, Profile::Thorough),
+    (ModelFamily::Mistral, Profile::Fast),
+    (ModelFamily::Mistral, Profile::Thorough),
+];
+
 pub struct Settings {
     pub(super) opened: Option<std::time::Instant>,
-    keys: [String; 2],
-    provider: Provider,
-    automatic: bool,
-    profile: Profile,
+    keys: [String; Provider::ALL.len()],
+    draft: Config,
     cursor: usize,
     error: String,
     retry: bool,
@@ -29,13 +34,8 @@ impl Reader {
         self.settings = Some(Settings {
             opened: self.theme.motion.then(std::time::Instant::now),
             retry,
-            keys: [
-                self.config.key_for(Provider::OpenRouter).to_owned(),
-                self.config.key_for(Provider::Anthropic).to_owned(),
-            ],
-            provider: self.config.provider,
-            automatic: self.config.automatic,
-            profile: self.config.profile,
+            keys: Provider::ALL.map(|provider| self.config.key_for(provider).to_owned()),
+            draft: self.config.clone(),
             cursor: if self.needs_key_repair() {
                 1
             } else if retry {
@@ -58,28 +58,44 @@ impl Reader {
             KeyCode::Tab | KeyCode::Down => s.cursor = (s.cursor + 1) % rows,
             KeyCode::BackTab | KeyCode::Up => s.cursor = (s.cursor + rows - 1) % rows,
             KeyCode::Backspace if s.cursor == 1 => {
-                s.keys[s.provider as usize].pop();
+                s.keys[s.draft.provider as usize].pop();
             }
-            KeyCode::Delete if s.cursor == 1 => s.keys[s.provider as usize].clear(),
+            KeyCode::Delete if s.cursor == 1 => s.keys[s.draft.provider as usize].clear(),
             KeyCode::Char(c) if s.cursor == 1 && !c.is_control() => {
-                s.keys[s.provider as usize].push(c)
+                s.keys[s.draft.provider as usize].push(c)
             }
             KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right if s.cursor == 2 => {
-                s.automatic = !s.automatic
+                s.draft.automatic = !s.draft.automatic
             }
             KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right if s.cursor == 3 => {
-                s.profile = if s.profile == Profile::Fast {
-                    Profile::Thorough
+                if s.draft.provider == Provider::OpenRouter {
+                    let index = OPENROUTER_CYCLE
+                        .iter()
+                        .position(|&pair| pair == (s.draft.openrouter_models, s.draft.profile))
+                        .unwrap_or(0);
+                    let step = if key == KeyCode::Left {
+                        OPENROUTER_CYCLE.len() - 1
+                    } else {
+                        1
+                    };
+                    (s.draft.openrouter_models, s.draft.profile) =
+                        OPENROUTER_CYCLE[(index + step) % OPENROUTER_CYCLE.len()];
                 } else {
-                    Profile::Fast
+                    s.draft.profile = if s.draft.profile == Profile::Fast {
+                        Profile::Thorough
+                    } else {
+                        Profile::Fast
+                    };
                 }
             }
             KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right if s.cursor == 0 => {
-                s.provider = if s.provider == Provider::OpenRouter {
-                    Provider::Anthropic
+                let step = if key == KeyCode::Left {
+                    Provider::ALL.len() - 1
                 } else {
-                    Provider::OpenRouter
+                    1
                 };
+                s.draft.provider =
+                    Provider::ALL[(s.draft.provider as usize + step) % Provider::ALL.len()];
             }
             KeyCode::Enter => {
                 self.apply_settings();
@@ -94,21 +110,21 @@ impl Reader {
         let refresh = s.cursor == 4;
         let retry = s.cursor == 5;
         let repair = s.cursor == 1;
-        let mut config = self.config.clone();
         let requested = self
             .active
             .and_then(|id| self.readings.get(&id))
             .is_some_and(|r| r.article.requested() || r.discussion.requested());
-        let apply_model = requested && (s.cursor == 3 || s.profile != config.profile);
-        let auto_disabled = self.config.automatic && !s.automatic;
-        for provider in [Provider::OpenRouter, Provider::Anthropic] {
+        let model_changed = s.draft.profile != self.config.profile
+            || (s.draft.provider == Provider::OpenRouter
+                && s.draft.openrouter_models != self.config.openrouter_models);
+        let apply_model = requested && (s.cursor == 3 || model_changed);
+        let auto_disabled = self.config.automatic && !s.draft.automatic;
+        let mut config = s.draft.clone();
+        for provider in Provider::ALL {
             config.apply_key_edit(provider, &s.keys[provider as usize]);
         }
-        config.provider = s.provider;
         let changed_key =
             config.provider != self.config.provider || config.key() != self.config.key();
-        config.profile = s.profile;
-        config.automatic = s.automatic;
         let result = self
             .config_path
             .as_ref()
@@ -130,17 +146,17 @@ impl Reader {
         }
         if repaired {
             self.auth_failed = false;
-            let profile = self.config.profile;
+            let model = self.config.model();
             let next = &mut self.next_attempt;
             for (id, reading) in self.readings.iter_mut() {
                 let active = self.active == Some(*id);
                 if changed_key {
-                    reading.article.invalidate_pending(active, profile, next);
-                    reading.discussion.invalidate_pending(active, profile, next);
+                    reading.article.invalidate_pending(active, model, next);
+                    reading.discussion.invalidate_pending(active, model, next);
                 }
                 if active {
-                    reading.article.retry_auth_failure(profile, next);
-                    reading.discussion.retry_auth_failure(profile, next);
+                    reading.article.retry_auth_failure(model, next);
+                    reading.discussion.retry_auth_failure(model, next);
                 }
             }
         }
@@ -168,11 +184,12 @@ impl Settings {
         let s = self;
         render_modal(frame, theme, s.opened, "Summary settings", |width, rows| {
             let width = width.min(64);
-            let key = &s.keys[s.provider as usize];
+            let key = &s.keys[s.draft.provider as usize];
+            let model = s.draft.model();
             let values = [
-                ("Provider".to_owned(), s.provider.label().to_owned()),
+                ("Provider".to_owned(), s.draft.provider.label().to_owned()),
                 (
-                    format!("{} key", s.provider.label()),
+                    format!("{} key", s.draft.provider.label()),
                     if key.is_empty() {
                         "paste a key".into()
                     } else {
@@ -181,7 +198,7 @@ impl Settings {
                 ),
                 (
                     "Summarize".into(),
-                    if s.automatic {
+                    if s.draft.automatic {
                         "On story open"
                     } else {
                         "On demand"
@@ -190,11 +207,7 @@ impl Settings {
                 ),
                 (
                     "Model".into(),
-                    match s.profile {
-                        Profile::Fast => "Fast · Haiku 5.5",
-                        Profile::Thorough => "Thorough · Sonnet 5.5",
-                    }
-                    .into(),
+                    format!("{} · {}", model.profile.label(), model.name()),
                 ),
             ];
             let mut lines = vec![
@@ -225,23 +238,38 @@ impl Settings {
                 lines.push(Line::styled("Retry failed summary", theme.fg));
             }
             lines.push(Line::raw(""));
-            let description = match s.cursor {
-                1 => "Type/paste key · Delete clears · input is masked",
-                2 if s.automatic => "Opening a story requests summaries using your API credits.",
-                2 => "Press S in a story to summarize its article and discussion.",
-                3 => {
-                    if s.profile == Profile::Fast {
-                        "Fast: Haiku 5.5 · quick overview of the main insights"
-                    } else {
-                        "Thorough: Sonnet 5.5 · broader coverage and useful qualifications"
-                    }
+            let description: String = match s.cursor {
+                1 if s.draft.provider == Provider::Mistral => {
+                    "Mistral Studio or Vibe key · Delete clears · input is masked".into()
                 }
-                4 => "Fetch newer article and comments, then replace their summaries.",
-                5 => "Retry failed sections using available captures; keep successful summaries.",
-                _ => "Provider for new requests. Completed summaries stay available.",
+                1 => "Type/paste key · Delete clears · input is masked".into(),
+                2 if s.draft.automatic => {
+                    "Opening a story requests summaries using your API credits.".into()
+                }
+                2 => "Press S in a story to summarize its article and discussion.".into(),
+                3 => {
+                    let detail = match model.profile {
+                        Profile::Fast => "quick overview of the main insights",
+                        Profile::Thorough => "broader coverage and useful qualifications",
+                    };
+                    let suffix = if s.draft.provider == Provider::OpenRouter {
+                        " · Claude & Mistral 5"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "{}: {} · {detail}{suffix}",
+                        model.profile.label(),
+                        model.name()
+                    )
+                }
+                4 => "Fetch newer article and comments, then replace their summaries.".into(),
+                5 => "Retry failed sections using available captures; keep successful summaries."
+                    .into(),
+                _ => "Provider for new requests. Completed summaries stay available.".into(),
             };
             lines.extend(
-                textwrap::wrap(description, usize::from(width).max(1))
+                textwrap::wrap(&description, usize::from(width).max(1))
                     .into_iter()
                     .map(|line| Line::styled(line.into_owned(), theme.dim)),
             );
@@ -285,9 +313,10 @@ fn settings_modal_styles_focus_padding_and_scrim() {
     let settings = Settings {
         opened: None,
         keys: Default::default(),
-        provider: Provider::OpenRouter,
-        automatic: true,
-        profile: Profile::Fast,
+        draft: Config {
+            automatic: true,
+            ..Config::default()
+        },
         cursor: 1,
         error: String::new(),
         retry: false,
@@ -358,9 +387,10 @@ fn small_settings_keeps_refresh_selected_and_visible() {
     let settings = Settings {
         opened: None,
         keys: Default::default(),
-        provider: Provider::OpenRouter,
-        automatic: true,
-        profile: Profile::Fast,
+        draft: Config {
+            automatic: true,
+            ..Config::default()
+        },
         cursor: 4,
         error: String::new(),
         retry: false,

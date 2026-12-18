@@ -6,7 +6,7 @@
 //! terminal front end ([`crate::tui`], [`crate::reader_actions`]):
 //!
 //! - Configuration: [`Config`], [`load_config`], [`save_config`], [`Provider`],
-//!   [`SummaryProfile`].
+//!   [`Model`], [`ModelFamily`], [`SummaryProfile`].
 //! - Request inputs: [`ArticleCapture`], [`DiscussionCapture`].
 //! - Provider calls: [`Network::article`], [`Network::discussion`].
 //! - Results: [`Article`], [`Discussion`], [`Point`], [`Source`]; failures are [`Failure`].
@@ -39,7 +39,7 @@ mod text;
 mod view;
 
 use crate::{theme::Theme, HNCLIItem};
-pub use config::{Config, Profile, Profile as SummaryProfile, Provider};
+pub use config::{Config, Model, ModelFamily, Profile, Profile as SummaryProfile, Provider};
 pub use network::Network;
 use saved::{DiscussionContext, SummaryStore};
 use serde::{Deserialize, Serialize};
@@ -155,7 +155,7 @@ impl Failure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Attempt {
     id: u64,
-    profile: Profile,
+    model: Model,
     automatic: bool,
     refresh: bool,
 }
@@ -172,14 +172,14 @@ enum Progress {
     #[default]
     Idle,
     Queued(Attempt),
-    Preparing(Attempt, tokio::task::AbortHandle, Profile),
+    Preparing(Attempt, tokio::task::AbortHandle, Model),
     Running(Attempt),
     Failed(Attempt, Failure),
 }
 #[derive(Debug)]
 struct Completed<T, C, S> {
     value: T,
-    profile: Profile,
+    model: Model,
     basis: Basis<C, S>,
 }
 #[derive(Debug)]
@@ -281,7 +281,7 @@ impl Reading {
         if let Some(record) = store.load_article(self.story.id) {
             self.article.result = Some(Completed {
                 value: record.data.article,
-                profile: record.header.profile,
+                model: record.header.model(),
                 basis: Basis::Saved {
                     saved_at: record.header.saved_at,
                     context: record.data.partial,
@@ -291,7 +291,7 @@ impl Reading {
         if let Some(record) = store.load_discussion(self.story.id) {
             self.discussion.result = Some(Completed {
                 value: record.data.discussion,
-                profile: record.header.profile,
+                model: record.header.model(),
                 basis: Basis::Saved {
                     saved_at: record.header.saved_at,
                     context: record.data.context,

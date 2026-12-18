@@ -1,5 +1,9 @@
 [
-  { "t": 0.05, "type": "click", "key": "settings-providers/segment1" },
-  { "t": 0.15, "type": "click", "key": "settings-quality/thorough" },
-  { "t": 0.25, "type": "mark", "name": "picked" }
+  { "t": 0.05, "type": "click", "key": "settings-models/segment1" },
+  { "t": 0.20, "type": "mark", "name": "openrouter-mistral" },
+  { "t": 0.25, "type": "click", "key": "settings-providers/segment1" },
+  { "t": 0.40, "type": "click", "key": "settings-quality/thorough" },
+  { "t": 0.55, "type": "mark", "name": "picked" },
+  { "t": 0.60, "type": "click", "key": "settings-providers/segment2" },
+  { "t": 0.75, "type": "mark", "name": "mistral" }
 ]

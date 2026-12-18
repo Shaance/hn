@@ -1,6 +1,7 @@
 use super::*;
 use crossterm::event::KeyCode;
 use ratatui::{backend::TestBackend, Terminal};
+use serde_json::Value;
 
 pub(super) fn story(id: i32) -> HNCLIItem {
     HNCLIItem {
@@ -37,7 +38,7 @@ pub(super) fn ready() -> Reader {
         Article {
             text: "Article claim.".into(),
         },
-        Profile::Fast,
+        Model::default(),
         ArticleCapture {
             title: "An example story".into(),
             text: "Captured article".into(),
@@ -46,7 +47,7 @@ pub(super) fn ready() -> Reader {
     ));
     reading.discussion.result = Some(done(
         discussion("A concrete disagreement."),
-        Profile::Fast,
+        Model::default(),
         discussion_capture(),
     ));
     reading.article.capture = reading
@@ -63,10 +64,10 @@ pub(super) fn ready() -> Reader {
     p.active = Some(1);
     p
 }
-fn done<T, C, S>(value: T, profile: Profile, input: C) -> Completed<T, C, S> {
+fn done<T, C, S>(value: T, model: Model, input: C) -> Completed<T, C, S> {
     Completed {
         value,
-        profile,
+        model,
         basis: Basis::Captured(Arc::new(Capture {
             input,
             captured: "12:00".into(),
@@ -137,6 +138,25 @@ pub(super) fn comments_app() -> crate::app::App {
             .collect(),
     );
     app
+}
+
+pub(super) async fn finish(
+    p: &mut Reader,
+    requests: &mut mpsc::UnboundedReceiver<(String, Value)>,
+) -> Vec<(String, Value)> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !p.jobs.is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            p.poll();
+        }
+    })
+    .await
+    .unwrap();
+    let mut sent = vec![];
+    while let Ok(request) = requests.try_recv() {
+        sent.push(request);
+    }
+    sent
 }
 
 mod reader_navigation;

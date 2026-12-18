@@ -37,7 +37,15 @@ async fn native_profiles_use_matching_models_prompts_evidence_and_authentication
         })
         .await;
         let result = network
-            .discussion(Provider::Anthropic, "native-test-key", profile, &captured)
+            .discussion(
+                Provider::Anthropic,
+                "native-test-key",
+                Model {
+                    family: ModelFamily::Claude,
+                    profile,
+                },
+                &captured,
+            )
             .await
             .unwrap();
         assert_eq!(result.points.len(), count);
@@ -113,7 +121,7 @@ async fn native_article_and_failures_keep_diagnostics_and_never_retry() {
             .article(
                 Provider::Anthropic,
                 key,
-                Profile::Fast,
+                Model::default(),
                 &ArticleCapture {
                     title: "Story".into(),
                     text: "Evidence".into(),
@@ -159,7 +167,7 @@ async fn native_discussion_rejects_citations_outside_captured_evidence() {
         .discussion(
             Provider::Anthropic,
             "key",
-            Profile::Fast,
+            Model::default(),
             &crate::reader::tests::discussion_capture(),
         )
         .await

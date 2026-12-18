@@ -61,7 +61,7 @@ where
                 };
                 let (status, body) =
                     handler(path.clone(), value.clone(), String::from_utf8_lossy(&request[..offset]).into_owned()).await;
-                let response = format!("HTTP/1.1 {status} Result\r\nContent-Type: application/json\r\nX-Request-Id: request-test-1\r\nRequest-Id: native-request-test-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let response = format!("HTTP/1.1 {status} Result\r\nContent-Type: application/json\r\nX-Request-Id: request-test-1\r\nRequest-Id: native-request-test-1\r\nMistral-Correlation-Id: mistral-correlation-test-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 stream.write_all(response.as_bytes()).await.unwrap();
                 let _ = tx.send((path, value));
             });

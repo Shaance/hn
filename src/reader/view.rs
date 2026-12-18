@@ -562,7 +562,7 @@ impl Reading {
                     "source {} of {} · {author} · {}",
                     self.citation + 1,
                     self.citations().len(),
-                    result.profile.label()
+                    result.model.label()
                 ),
                 theme.dim,
             );
@@ -580,11 +580,11 @@ impl Reading {
             return Line::styled("! summary incomplete · M retry", theme.error);
         }
         if loading {
-            let profile = [&self.article.progress, &self.discussion.progress]
+            let model = [&self.article.progress, &self.discussion.progress]
                 .into_iter()
                 .find_map(|p| match p {
-                    Progress::Preparing(_, _, profile) => Some(*profile),
-                    Progress::Queued(a) | Progress::Running(a) => Some(a.profile),
+                    Progress::Preparing(_, _, model) => Some(*model),
+                    Progress::Queued(a) | Progress::Running(a) => Some(a.model),
                     _ => None,
                 })
                 .unwrap();
@@ -597,7 +597,7 @@ impl Reading {
                 format!(
                     "{} {state} · {}",
                     crate::ui::widgets::spinner_frame(tick),
-                    profile.label()
+                    model.label()
                 ),
                 theme.dim,
             );

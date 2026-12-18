@@ -37,7 +37,7 @@ class TUI:
                                "TERM_PROGRAM": "hn-pty-test", "COLORTERM": "truecolor"})
             os.environ.pop("NO_COLOR", None)
             if env is not None:
-                for name in ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                for name in ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
                              "http_proxy", "https_proxy", "all_proxy"):
                     os.environ.pop(name, None)
                 os.environ.update(env)

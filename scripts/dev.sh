@@ -7,7 +7,7 @@ env_file=${1:-"$root/.env.local"}
 if [ -f "$env_file" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
-            OPENROUTER_API_KEY=*|ANTHROPIC_API_KEY=*)
+            OPENROUTER_API_KEY=*|ANTHROPIC_API_KEY=*|MISTRAL_API_KEY=*)
                 value=${line#*=}
                 case "$value" in
                     \"*\") value=${value#\"}; value=${value%\"} ;;
@@ -18,6 +18,8 @@ if [ -f "$env_file" ]; then
                         if [ -z "${OPENROUTER_API_KEY:-}" ]; then export OPENROUTER_API_KEY="$value"; fi ;;
                     ANTHROPIC_API_KEY=*)
                         if [ -z "${ANTHROPIC_API_KEY:-}" ]; then export ANTHROPIC_API_KEY="$value"; fi ;;
+                    MISTRAL_API_KEY=*)
+                        if [ -z "${MISTRAL_API_KEY:-}" ]; then export MISTRAL_API_KEY="$value"; fi ;;
                 esac ;;
         esac
     done < "$env_file"

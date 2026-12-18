@@ -226,33 +226,33 @@ impl Reading {
 
 impl<T, C, S> Section<T, C, S> {
     pub(super) fn label(&self) -> String {
-        let actual = self.result.as_ref().map(|r| r.profile.label());
+        let actual = self.result.as_ref().map(|r| r.model.label());
         match &self.progress {
             Progress::Queued(a) => format!(
                 "{}{}{} · waiting",
                 actual.unwrap_or(""),
                 if actual.is_some() { " → " } else { "" },
-                a.profile.label()
+                a.model.label()
             ),
-            Progress::Preparing(_, _, profile) => format!(
+            Progress::Preparing(_, _, model) => format!(
                 "{}{}{} · working",
                 actual.unwrap_or(""),
                 if actual.is_some() { " → " } else { "" },
-                profile.label()
+                model.label()
             ),
             Progress::Running(a) => format!(
                 "{}{}{} · working",
                 actual.unwrap_or(""),
                 if actual.is_some() { " → " } else { "" },
-                a.profile.label()
+                a.model.label()
             ),
             Progress::Failed(a, _) if a.refresh => format!(
                 "{} · Refresh failed · M → Enter Retry",
-                actual.unwrap_or(a.profile.label())
+                actual.unwrap_or(a.model.label())
             ),
             Progress::Failed(a, _) => format!(
                 "{} unavailable{}",
-                a.profile.label(),
+                a.model.label(),
                 actual
                     .map(|p| format!(" · showing {p}"))
                     .unwrap_or_default()

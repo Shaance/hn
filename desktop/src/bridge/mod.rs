@@ -79,7 +79,7 @@ enum StoryPhase {
 async fn summarize_article(source: &Source, config: &Config, story: &hn_lib::HNCLIItem, capture: (String, bool)) -> ArticlePhase {
     let summary = source.article_summary(config, story, &capture).await;
     ArticlePhase::Summary {
-        story_id: story.id, summary, header: Header::new(story.id, config.provider, config.profile),
+        story_id: story.id, summary, header: Header::new(story.id, config.provider, config.model()),
         empty_capture: capture.0.trim().is_empty(), partial: capture.1,
     }
 }
@@ -87,7 +87,7 @@ async fn summarize_article(source: &Source, config: &Config, story: &hn_lib::HNC
 async fn summarize_discussion(source: &Source, config: &Config, story: &hn_lib::HNCLIItem, sources: Vec<CapturedSource>) -> StoryPhase {
     let coverage = format!("{} top-level comment excerpts", sources.len());
     let summary = source.summary(config, story, &sources, &coverage).await.map(|summary| (summary, sources));
-    StoryPhase::Summary { story_id: story.id, summary, header: Header::new(story.id, config.provider, config.profile), coverage }
+    StoryPhase::Summary { story_id: story.id, summary, header: Header::new(story.id, config.provider, config.model()), coverage }
 }
 
 impl Bridge {
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn parked_captures_send_current_provider_credentials_and_profile() {
-        use hn_lib::reader::{Network, Profile, Provider};
+        use hn_lib::reader::{ModelFamily, Network, Profile, Provider};
         use hn_lib::{HackerNewsCliServiceImpl, hn_client::HackerNewsClientImpl};
         use serde_json::json;
         let mut bridge = Bridge::new().unwrap();
@@ -462,15 +462,29 @@ mod tests {
         let mut network = Network::default();
         network.endpoint = format!("{base}chat/completions");
         network.anthropic_endpoint = format!("{base}messages");
+        network.mistral_endpoint = format!("{base}mistral/chat/completions");
         network.response_log_dir = None;
         let source = Arc::new(Source::Live { client: HackerNewsClientImpl::new(),
             service: HackerNewsCliServiceImpl::new(), network });
-        for provider in [Provider::OpenRouter, Provider::Anthropic] {
+        for (provider, openrouter_models, expected_path, expected_model) in [
+            (Provider::OpenRouter, ModelFamily::Claude, "/chat/completions", "anthropic/claude-sonnet-5.5"),
+            (Provider::OpenRouter, ModelFamily::Mistral, "/chat/completions", "mistralai/mistral-5-flash"),
+            (Provider::Anthropic, ModelFamily::Claude, "/messages", "claude-sonnet-5-5"),
+            (Provider::Mistral, ModelFamily::Claude, "/mistral/chat/completions", "mistral-5-flash"),
+        ] {
             let request = StoryRequest { story: crate::fixtures::item(0, 1), config: Config {
                 api_key: "old-key".into(), ..Config::default()
             }};
-            let current = Config { provider, api_key: "new-key".into(), anthropic_api_key: "new-key".into(),
-                profile: Profile::Thorough, automatic: true, ..Config::default() };
+            let current = Config {
+                provider,
+                openrouter_models,
+                api_key: "new-key".into(),
+                anthropic_api_key: "new-key".into(),
+                mistral_api_key: "new-key".into(),
+                profile: Profile::Thorough,
+                automatic: true,
+                ..Config::default()
+            };
             let comments = crate::fixtures::comments();
             let sources = source.capture(&comments);
             let article_source = source.clone();
@@ -485,13 +499,13 @@ mod tests {
             bridge.park_story(1);
             bridge.resume_story(1);
             let updates = wait_for_story_with_config(&mut bridge, &current);
-            assert!(updates.iter().any(|u| matches!(u, StoryUpdate::ArticleSummary { summary: Ok(_), .. })));
-            assert!(updates.iter().any(|u| matches!(u, StoryUpdate::Summary { summary: Ok(_), .. })));
+            assert!(updates.iter().any(|u| matches!(u, StoryUpdate::ArticleSummary { summary: Ok(_), header, .. } if header.model == expected_model)));
+            assert!(updates.iter().any(|u| matches!(u, StoryUpdate::Summary { summary: Ok(_), header, .. } if header.model == expected_model)));
             for _ in 0..2 {
                 let (path, body, headers) = received.recv_timeout(Duration::from_secs(2)).unwrap();
-                assert_eq!(path, if provider == Provider::Anthropic { "/messages" } else { "/chat/completions" });
+                assert_eq!(path, expected_path);
                 assert!(headers.to_lowercase().contains("authorization: bearer new-key\r\n"));
-                assert_eq!(body["model"], current.profile.model(current.provider));
+                assert_eq!(body["model"], expected_model);
             }
             assert!(received.try_recv().is_err());
         }

@@ -26,11 +26,11 @@
 |---|---|
 | ![Citation 1 opened: the comment it came from, with its replies](docs/screenshots/desktop/citation.png) | ![The Top feed in two columns, with one story selected](docs/screenshots/desktop/feed.png) |
 
-**Install:** download the zip above, unzip it, and drag **HN** to Applications. Summaries are optional: open Settings with `⌘,` and add an OpenRouter or Anthropic key. To build it yourself, run `cd desktop && cargo run --release`; rustup fetches the pinned toolchain. The [desktop README](desktop/README.md) covers the details.
+**Install:** download the zip above, unzip it, and drag **HN** to Applications. Summaries are optional: open Settings with `⌘,` and add an OpenRouter, Anthropic, or Mistral key. To build it yourself, run `cd desktop && cargo run --release`; rustup fetches the pinned toolchain. The [desktop README](desktop/README.md) covers the details.
 
 ## Terminal app
 
-Read stories and comment threads in your terminal. Save stories for later, keep your place in a discussion, and optionally generate article and discussion summaries through OpenRouter or Anthropic.
+Read stories and comment threads in your terminal. Save stories for later, keep your place in a discussion, and optionally generate article and discussion summaries through OpenRouter, Anthropic, or Mistral.
 
 ![Browsing discussion previews, saving a story, expanding a reply and returning to Saved](docs/screenshots/demo.gif)
 
@@ -100,11 +100,11 @@ If the saved file cannot be read, hn preserves it and displays a notice. After c
 
 ## Optional AI summaries
 
-Open a story, press `M`, choose **OpenRouter** or **Anthropic** under Provider, enter that provider's API key, and press Enter. For Anthropic, use a personal key scoped to a workspace in the [Claude Console](https://platform.claude.com/settings/keys).
+Open a story, press `M`, choose **OpenRouter**, **Anthropic**, or **Mistral** under Provider, enter that provider's API key, and press Enter. For Anthropic, use a personal key scoped to a workspace in the [Claude Console](https://platform.claude.com/settings/keys). For Mistral, use a Mistral Studio or Vibe API key.
 
 Keys entered in this form and your preferences are saved in `~/.config/hn/summary.json` (or `$XDG_CONFIG_HOME/hn/summary.json`) with owner-only permissions. They remain available after restarting or reinstalling `hn`.
 
-You can also supply `OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`. On a fresh setup, an Anthropic key alone selects Anthropic; otherwise OpenRouter is the default. Saved provider choices take precedence. Each provider keeps its own key, and a key saved in settings takes precedence over that provider's environment variable. Environment keys are not copied into settings unless you edit them through the form.
+You can also supply `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, or `MISTRAL_API_KEY`. On a fresh setup, the first configured environment key in OpenRouter → Anthropic → Mistral order selects the provider; otherwise OpenRouter is the default. Saved provider choices take precedence. Each provider keeps its own key, and a key saved in settings takes precedence over that provider's environment variable. Environment keys are not copied into settings unless you edit them through the form.
 
 The installed binary does not read `.env.local`. That file is only used by the [development runner](#development). If you previously used it, enter your key once in `M` when running plain `hn`, or export the provider key in the shell that launches `hn`.
 
@@ -114,12 +114,14 @@ Summaries default to **On demand** in the CLI and desktop app. Press `S` in an o
 
 ### Fast and Thorough
 
-| Profile | Configured model | Discussion summary |
+| Provider | Fast (default) | Thorough |
 |---|---|---|
-| Fast (default) | Claude Haiku 5.5, low reasoning | Up to three main insights, including disagreements when they affect the takeaway. |
-| Thorough | Claude Sonnet 5.5, low reasoning | Broader coverage, with extra points when they preserve a useful reason or qualification. |
+| OpenRouter (Claude) | `anthropic/claude-haiku-5.5` (Haiku 5.5) | `anthropic/claude-sonnet-5.5` (Sonnet 5.5) |
+| OpenRouter (Mistral 5) | `mistralai/mistral-5-nano` (Mistral 5 Nano) | `mistralai/mistral-5-flash` (Mistral 5 Flash) |
+| Anthropic | `claude-haiku-5-5` (Haiku 5.5) | `claude-sonnet-5-5` (Sonnet 5.5) |
+| Mistral | `mistral-5-nano` (Mistral 5 Nano) | `mistral-5-flash` (Mistral 5 Flash) |
 
-Both profiles also generate a compact article summary. Thorough works independently from the captured sources; it does not take the Fast summary as a draft. OpenRouter uses `anthropic/claude-haiku-5.5` and `anthropic/claude-sonnet-5.5`; Anthropic uses `claude-haiku-5-5` and `claude-sonnet-5-5`. The prompts are identical across providers. Fast asks for at most three insights. OpenRouter also receives that limit in the JSON schema; Anthropic does not support that schema constraint, so its limit relies on the prompt.
+All models run with low reasoning effort and generate a compact article summary plus a discussion summary: **Fast** asks for up to three main insights (including disagreements when they affect the takeaway); **Thorough** provides broader coverage with extra points when they preserve a useful reason or qualification. Thorough works independently from the captured sources; it does not take the Fast summary as a draft. Prompts are identical across providers. OpenRouter Claude also receives the three-point cap in the JSON schema; Anthropic and Mistral 5 rely on the Fast prompt limit.
 
 ### Read and check a summary
 
@@ -218,7 +220,7 @@ While viewing a cited source, `j/k`, Page Up/Down, and `g/G` scroll its text. In
 |---|---|---|
 | Saved story details | `~/.local/share/hn/saved.json` | Until unsaved or deleted |
 | Summary settings and any key entered in the form | `~/.config/hn/summary.json` | Across restarts |
-| Summary response diagnostics (both providers) | `~/.local/state/hn/summary-responses/` | Until manually deleted |
+| Summary response diagnostics (all providers) | `~/.local/state/hn/summary-responses/` | Until manually deleted |
 | Optional article browser | `~/.local/share/hn/terminal-browser-v0.16.4/` | Across hn reinstalls |
 | Saved summaries and citation sources | `~/.local/state/hn/summaries/<id>.{article,discussion}.json` | 30 days, pruned on startup |
 | Terminal preferences and feed positions | `~/.local/state/hn/reader.json` | Across restarts |
@@ -238,7 +240,7 @@ From a checkout, run:
 ./scripts/dev.sh
 ```
 
-The runner builds and starts hn. It optionally reads an ignored `.env.local` containing `OPENROUTER_API_KEY=value` and/or `ANTHROPIC_API_KEY=value`, with optional quotes. An existing environment key takes precedence over the env file. The file is read as data, never executed. Pass another env-file path as the first argument if needed. The browser uses the same installed `terminal-browser` command as plain `hn`.
+The runner builds and starts hn. It optionally reads an ignored `.env.local` containing `OPENROUTER_API_KEY=value`, `ANTHROPIC_API_KEY=value`, and/or `MISTRAL_API_KEY=value`, with optional quotes. An existing environment key takes precedence over the env file. The file is read as data, never executed. Pass another env-file path as the first argument if needed. The browser uses the same installed `terminal-browser` command as plain `hn`.
 
 ### Verify without Ghostty or API keys
 
@@ -266,8 +268,9 @@ With the selected provider's key available and `uv` installed, run the live term
 
 ```sh
 uv run --with pyte python scripts/smoke.py --provider openrouter
-# Or test direct Anthropic access:
+# Or test direct Anthropic or Mistral access:
 uv run --with pyte python scripts/smoke.py --provider anthropic
+uv run --with pyte python scripts/smoke.py --provider mistral
 ```
 
 This command calls live Hacker News and the selected provider and makes six paid model requests. It uses temporary settings, saved items, and diagnostic logs, and prints the paths to those files and its terminal captures. It checks Fast/Thorough, summary toggling without moving comments, retained results, citations, refresh, reply navigation, and clean exit.

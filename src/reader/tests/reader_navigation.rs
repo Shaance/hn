@@ -253,7 +253,7 @@ fn pending_reader() -> Reader {
     r.discussion.result = None;
     let attempt = Attempt {
         id: 42,
-        profile: Profile::Fast,
+        model: Model::default(),
         automatic: false,
         refresh: false,
     };
@@ -305,6 +305,7 @@ fn reader_chip_table_and_chrome_use_theme_roles() {
         ("pending", "⠋ summarizing · Fast"),
         ("partial", "⠋ 1/2 ready · Fast"),
         ("ready", "✓ summary · Fast"),
+        ("mistral", "✓ summary · Fast · Mistral 5"),
         ("hidden", "✓ summary · Fast · S show"),
         ("mixed", "✓ summary · Article Fast · Discussion Thorough"),
         ("incomplete", "! summary incomplete · M retry"),
@@ -317,7 +318,7 @@ fn reader_chip_table_and_chrome_use_theme_roles() {
         r.story.time_ago = "2h".into();
         let attempt = Attempt {
             id: 42,
-            profile: Profile::Fast,
+            model: Model::default(),
             automatic: false,
             refresh: false,
         };
@@ -337,15 +338,28 @@ fn reader_chip_table_and_chrome_use_theme_roles() {
                 r.discussion.result = None;
                 r.discussion.progress = Progress::Running(attempt);
             }
+            "mistral" => {
+                let mistral = Model {
+                    family: ModelFamily::Mistral,
+                    profile: Profile::Fast,
+                };
+                r.article.result.as_mut().unwrap().model = mistral;
+                r.discussion.result.as_mut().unwrap().model = mistral;
+            }
             "hidden" => r.shown = false,
-            "mixed" => r.discussion.result.as_mut().unwrap().profile = Profile::Thorough,
+            "mixed" => {
+                r.discussion.result.as_mut().unwrap().model.profile = Profile::Thorough;
+            }
             "incomplete" => r.discussion = Section::default(),
             "failed" => {
                 r.discussion.progress = Progress::Failed(attempt, Failure::new("Unavailable"))
             }
             "updating" => {
                 r.article.progress = Progress::Running(Attempt {
-                    profile: Profile::Thorough,
+                    model: Model {
+                        family: ModelFamily::Claude,
+                        profile: Profile::Thorough,
+                    },
                     ..attempt
                 })
             }
@@ -942,7 +956,7 @@ fn motion_panel_height_text_retarget_and_reduced_motion() {
         Article {
             text: "Article claim.\n".repeat(30),
         },
-        Profile::Fast,
+        Model::default(),
         ArticleCapture {
             title: "Title".into(),
             text: "Source".into(),
